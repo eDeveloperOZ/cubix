@@ -109,6 +109,17 @@ def experiment(args):
 def main():
     parser = argparse.ArgumentParser(prog="cubix")
     sub = parser.add_subparsers(dest="command", required=True)
+    table = sub.add_parser("tabletop", help="Fit, evaluate and replay a cube transfer")
+    table.add_argument("operation", choices=("run", "view", "check"))
+    table.add_argument("--example", type=Path, default=Path("examples/tabletop"))
+    table.add_argument("--run", type=Path, default=Path("runs/tabletop"))
+    table.add_argument("--seconds", type=float, default=0)
+    table.add_argument(
+        "--wrist", action="store_true", help="Use the wrist lens in the live viewer"
+    )
+    table.add_argument(
+        "--capture", type=Path, help="Write wrist PNGs every four frames during check"
+    )
     reader = sub.add_parser(
         "import-lerobot", help="Extract one local v3 numeric episode"
     )
@@ -137,6 +148,42 @@ def main():
             cmd.add_argument("--worlds", default=32, type=int)
         cmd.add_argument("--seed", default=None if verb == "evaluate" else 42, type=int)
     args = parser.parse_args()
+    if args.command == "tabletop":
+        import os
+        from .tabletop import experiment, capture_index, source_id
+        from .viewer import launch
+
+        if (
+            args.wrist
+            and args.operation != "view"
+            or args.capture
+            and args.operation != "check"
+        ):
+            parser.error("Use --wrist with view or --capture with check")
+        if args.operation == "run":
+            report = experiment(args.example, args.run)
+            if not all(row["success"] for split in report.values() for row in split):
+                raise SystemExit("Some transfers failed. See results.json")
+            return
+        trace = args.run / "replay.json"
+        if not trace.exists() or json.loads(trace.read_text()).get(
+            "source_id"
+        ) != source_id(args.example):
+            parser.error("Run cubix tabletop run for this scene before viewing it")
+        if args.wrist:
+            os.environ["CUBIX_WRIST"] = "1"
+        if args.capture:
+            args.capture.mkdir(parents=True, exist_ok=False)
+            os.environ["CUBIX_CAPTURE"] = str(args.capture.resolve())
+        launch(
+            args.example / "scene.xml",
+            args.run / "replay.json",
+            args.operation == "check",
+            args.seconds,
+        )
+        if args.capture:
+            capture_index(args.example, args.run, args.capture)
+        return
     if args.command == "import-lerobot":
         from .lerobot import read_episode
 

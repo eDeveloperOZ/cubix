@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "task": "pick_place",
+  "joints": ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"],
+  "fps": 30,
+  "substeps": 16,
+  "iterations": 48,
+  "train_y_mm": [-6, -2, 2, 6],
+  "test_y_mm": [0, -4, 4],
+  "lift_m": 0.02,
+  "hold_s": 1.0,
+  "settle_s": 1.0
+}

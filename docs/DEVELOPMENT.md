@@ -1,4 +1,7 @@
-# Development
+# Development and joint reach
+
+For the self-contained manipulation example, start with the [quick start](../README.md#quick-start)
+and [tabletop guide](TABLETOP.md). The instructions here cover the separate reach task.
 
 Local robot learning on Apple silicon. Cubix runs a small goal-conditioned joint controller
 on a saved Steel scene. It collects scripted demonstrations, trains a shared per-joint
@@ -7,7 +10,10 @@ MLX network, saves weights, compares controllers on fresh goals and drives the S
 The first example moves a simulated SO-101 to six commanded joint angles. It does not
 observe the cube, infer an end-effector pose, grasp objects or control physical hardware.
 
-## Development setup
+## Development and joint reach
+
+For the self-contained manipulation example, start with the [quick start](../README.md#quick-start)
+and [tabletop guide](TABLETOP.md). The instructions here cover the separate reach task. setup
 
 Use an Apple silicon Mac with Swift, the macOS SDK, Python 3.12 and uv. Build a
 [steel-metal](https://github.com/skild-ai/steel-metal) checkout with the Python bindings
@@ -90,10 +96,3 @@ cubix import-lerobot /path/to/local/dataset --episode 0 --output episode-0.npz
 The dataset root must contain meta/info.json and data/. The adapter preserves source
 metadata, frame indices, timestamps, state and action vectors. It refuses to overwrite
 an existing output. See [LeRobotDataset v3](https://huggingface.co/docs/lerobot/lerobot-dataset-v3).
-
-## Next experiment
-
-Use the existing scripted pick-and-place controller as a reference on a calibrated scene.
-Record cube pose, jaw contacts and release, then test lifting the cube 2 cm for one second
-on held-out placements. Compare contact and pose traces in both runtimes before training
-a grasp policy. Report failures and simulated time per wall-clock second on a named chip.

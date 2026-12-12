@@ -5,3 +5,8 @@ https://github.com/eDeveloperOZ/cubix
 The SO-101 shown in the tabletop render is based on TheRobotStudio's
 SO-ARM100 project, distributed under Apache License 2.0.
 https://github.com/TheRobotStudio/SO-ARM100/tree/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101
+
+examples/tabletop/scene.xml adapts the SO-101 MJCF from TheRobotStudio
+at the revision above. Cubix adds the tabletop, camera and props and
+changes the contact geometry. The stock meshes are fetched separately.
+See examples/tabletop/assets/LICENSE.SO101.

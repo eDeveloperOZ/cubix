@@ -6,5 +6,5 @@ root="${STEEL_METAL_PATH:?Set STEEL_METAL_PATH to a built steel-metal checkout}"
 products="$root/Viewer/.build/release"
 mkdir -p .build
 swiftc -swift-version 5 -O -emit-library -module-name CubixViewer -I "$products" \
-  viewer/Bridge.swift "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
+  viewer/Bridge.swift viewer/Tabletop.swift "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
   -o .build/libCubixViewer.dylib

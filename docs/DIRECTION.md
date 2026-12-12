@@ -33,9 +33,9 @@ never change the physics timestep, joint order or success rule.
 
 ## Roadmap in dependency order
 
-1. Manipulation. Validate bilateral contacts, lift, release and final placement across resets
-   and held-out arrangements. Keep scripted results separate from learned results.
-2. Sensors. Start with wrist RGB, camera calibration and synchronized state. Add depth,
+1. Manipulation. Extend the calibrated tabletop task beyond lateral offsets. Require physical
+   contacts, release and final placement across resets. Compare learned and scripted results.
+2. Sensors. Use the synchronized wrist RGB stream to estimate cube position. Add depth,
    force and tactile observations, data export and randomized lighting and materials.
 3. Learning. Add batched resets, rewards, termination and truncation, then an MLX reinforcement
    learning baseline. Compare with imitation on the same tasks and seeds. Train visual policies.

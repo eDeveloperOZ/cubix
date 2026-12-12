@@ -17,8 +17,20 @@ A different scene may give different results.
 in Swift before and after reset. This measures joint reach only.
 LeRobot v3 numeric import read all 206 PushT episodes (25,650 frames). No video or model import.
 
+## 2026-12-13 · Cube transfer
+
+On the same M1, run [the tabletop check](TABLETOP.md#reproduce). Four expert placements
+and three held-out MLX predictions passed on two runs. The three test lifts measured
+66.53, 62.32 and 66.61 mm at offsets 0, −4 and +4 mm. Bilateral holds lasted 67, 66 and
+67 consecutive frames. Nominal Swift replay matched the six joint positions, cube and
+bowl centres and bilateral contact flags for 248 steps and again after reset.
+Check body names directly. The MJCF contains a joint and a body both named gripper.
+A joint-first lookup can silently count the same moving jaw twice.
+
 ## Next experiment
 
-Use a calibrated tabletop scene for a held-out cube transfer. Compare the two-finger contact
-and cube trajectory with a scripted reference. Require a continuous lift of 2 cm for one
-second and a stable release. Record failures, solver settings and placement offsets.
+Replace the supplied lateral offset with a wrist image estimate. Compare against
+known positions on a wider held-out set, including off-axis perturbations. Preserve
+the scripted expert as a baseline. Expose task selection and trace inspection through
+the same operations when adding the native UI. Current transfer is open loop after
+the initial prediction. Camera-based learning and reinforcement learning remain future work.
