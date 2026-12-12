@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 276" role="img" aria-labelledby="title">
+<title id="title">Cubix — Robot learning on Apple silicon</title>
+<defs>
+  <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#090f1c"/><stop offset=".7" stop-color="#122437"/><stop offset="1" stop-color="#0b1523"/></linearGradient>
+  <pattern id="grid" width="76" height="44" patternUnits="userSpaceOnUse"><path d="M0 0L76 44M76 0L0 44M38 22V44M0 0V22" stroke="#8dd7ff" opacity=".11" fill="none"/></pattern>
+  <g id="cube" stroke="#0d1b2a" stroke-width="4" stroke-linejoin="round">
+    <path fill="#affff0" d="M0-44L38-22 0 0-38-22Z"/>
+    <path fill="#24dcb5" d="M-38-22L0 0V44L-38 22Z"/>
+    <path fill="#009d92" d="M0 0L38-22V22L0 44Z"/>
+  </g>
+</defs>
+<rect width="1280" height="276" rx="24" fill="url(#bg)"/>
+<rect width="1280" height="276" rx="24" fill="url(#grid)"/>
+<g transform="translate(320 134)">
+  <use href="#cube" y="44"/><use href="#cube" x="38" y="66"/><use href="#cube" x="-38" y="22"/>
+  <use href="#cube" x="-38" y="-22"/><use href="#cube" x="-38" y="-66"/>
+  <use href="#cube" y="-44"/><use href="#cube" x="38" y="-22"/>
+</g>
+<g font-family="Helvetica Neue,Arial,sans-serif">
+  <text x="457" y="164" font-size="146" letter-spacing="-6" fill="#f7fbff" font-weight="700">Cubix</text>
+  <text x="465" y="213" font-size="25" fill="#a8ecdf" letter-spacing="1.4">Robot learning on Apple silicon</text>
+</g>
+</svg>

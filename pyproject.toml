@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cubix-robotics"
+version = "0.1.0"
+authors = [{name = "Ofir Ozeri"}]
+license = {file = "LICENSE"}
+readme = "README.md"
+description = "Modular robot learning on Apple silicon"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+learn = ["mlx>=0.32"]
+lerobot = ["pyarrow>=15"]
+test = ["pytest>=8"]
+
+[project.scripts]
+cubix = "cubix.cli:main"
+
+[tool.setuptools]
+packages = ["cubix"]
