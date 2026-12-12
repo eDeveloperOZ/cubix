@@ -10,7 +10,7 @@ public typealias Policy = @convention(c) (
     UnsafePointer<Float>, UnsafeMutablePointer<Float>, Int32
 ) -> Int32
 
-private struct Trace: Decodable {
+struct Trace: Decodable {
     let joints: [String]
     let fps: Double
     let substeps: Int
@@ -26,7 +26,7 @@ private struct Failure: Error {
     init(_ message: String) { self.message = message }
 }
 
-private final class Driver: Controller {
+final class Driver: Controller {
     let trace: Trace
     let policy: Policy?
     let dofs: [Int]

@@ -109,6 +109,30 @@ def experiment(args):
 def main():
     parser = argparse.ArgumentParser(prog="cubix")
     sub = parser.add_subparsers(dest="command", required=True)
+    for name in ["studio", "train-xy", "evaluate-xy", "export-lerobot"]:
+        command = sub.add_parser(name)
+        command.add_argument("--example", type=Path, default=Path("examples/tabletop"))
+        command.add_argument(
+            "--run",
+            type=Path,
+            default=Path(
+                "runs/studio" if name != "export-lerobot" else "runs/tabletop"
+            ),
+        )
+        if name == "studio":
+            command.add_argument(
+                "--movie-frames",
+                type=Path,
+                help="Render the guided studio demonstration",
+            )
+        if name == "evaluate-xy":
+            command.add_argument(
+                "--random-seed",
+                type=int,
+                help="Test 32 randomly sampled layouts instead of the fixed set",
+            )
+        if name == "export-lerobot":
+            command.add_argument("--output", type=Path, required=True)
     table = sub.add_parser("tabletop", help="Fit, evaluate and replay a cube transfer")
     table.add_argument("operation", choices=("run", "view", "check"))
     table.add_argument("--example", type=Path, default=Path("examples/tabletop"))
@@ -148,6 +172,36 @@ def main():
             cmd.add_argument("--worlds", default=32, type=int)
         cmd.add_argument("--seed", default=None if verb == "evaluate" else 42, type=int)
     args = parser.parse_args()
+    if args.command == "studio":
+        from .studio import open_studio
+
+        return open_studio(args.example, args.run, args.movie_frames)
+    if args.command in ("train-xy", "evaluate-xy"):
+        from .workspace import train, evaluate, LOW, HIGH
+
+        if args.command == "train-xy":
+            train(args.example, args.run / "xy.safetensors")
+            print("Saved", args.run / "xy.safetensors")
+        else:
+            if args.random_seed is None:
+                points = json.loads((args.example / "validation.json").read_text())
+            else:
+                rng = np.random.default_rng(args.random_seed)
+                points = rng.integers(LOW, HIGH + 1, size=(32, 4)).tolist()
+            results = evaluate(args.example, args.run, points)
+            print(
+                "Successful transfers",
+                sum(r["success"] for r in results),
+                "/",
+                len(results),
+            )
+            if not all(r["success"] for r in results):
+                raise SystemExit(1)
+        return
+    if args.command == "export-lerobot":
+        from .recording import export_run
+
+        return export_run(args.example, args.run, args.output)
     if args.command == "tabletop":
         import os
         from .tabletop import experiment, capture_index, source_id

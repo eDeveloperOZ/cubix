@@ -23,51 +23,52 @@ Once installed, the loop runs offline. No cloud account or PyTorch required.
 
 ## Demo
 
-| The tabletop | Through the wrist camera |
-| :---: | :---: |
-| ![Simulated SO-101 with a cube and bowl](docs/media/tabletop.png) | ![The gripper lifting the red cube](docs/media/wrist.png) |
+![Cubix Studio evaluating a simulated SO-101 transfer on an Apple silicon Mac](docs/media/studio.png)
 
-The wrist image is frame 132 of the learned trajectory. The policy uses the initial
-cube offset. Images are recorded for inspection and future visual learning.
+Move the cube and bowl, switch from a fixed script to a trained controller and press
+**Play**. Switch to **Wrist** to see what the gripper sees. The solver decides whether
+the grasp holds. You can inspect and save failures too.
 
 ## Quick start
 
-You need an Apple silicon Mac, macOS 14+, Swift command line tools, Python 3.12 and
-[uv](https://docs.astral.sh/uv/). The example includes a tabletop scene and downloads the
-SO-101 meshes once. [Build notes and requirements](docs/DEVELOPMENT.md)
+Use an Apple silicon Mac with macOS 14+, recent Xcode Command Line Tools and
+[uv](https://docs.astral.sh/uv/). If needed, first run `xcode-select --install` and
+install uv with `brew install uv`. Open Terminal in a native arm64 session.
 
 ```bash
 git clone https://github.com/eDeveloperOZ/cubix.git
-git clone https://github.com/skild-ai/steel-metal.git
-git -C steel-metal checkout b667f07bb923ca10a9e7b0a02f83a76faac549e9
 cd cubix
-export STEEL_METAL_PATH="$PWD/../steel-metal"
-swift build -c release --package-path "$STEEL_METAL_PATH" --product SteelC
-uv venv --python 3.12
-source .venv/bin/activate
-uv pip install -e "$STEEL_METAL_PATH/python" -e '.[learn]'
-python examples/tabletop/fetch.py
-"$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix tabletop run
+"./Cubix Pick and Place.command" --wrist
 ```
 
-The run saves demonstrations, model weights, results and a trajectory in `runs/tabletop/`.
-To watch the simulated transfer, build the optional viewer once. Press Reset to repeat.
+**Keep the quotes around the filename.** This opens the live wrist view of a small
+trained transfer. Omit `--wrist` for the external view. The first launch downloads
+Steel Metal and the robot meshes, prepares Python 3.12 and compiles Swift. Allow
+several minutes. Subsequent launches reuse the build. No separate Steel checkout needed.
+
+### Train and test your own layout
+
+Close the viewer and run this from the same folder. You can also start here directly
+after cloning.
 
 ```bash
-swift build -c release --package-path "$STEEL_METAL_PATH/Viewer" --product steel-viewer
-./viewer/build.sh
-cubix tabletop view
-# Or move the viewpoint onto the gripper
-cubix tabletop view --wrist
+"./Cubix Studio.command"
 ```
+
+1. In **Train**, click **Train XY model** to fit the 25 supplied example layouts on the GPU.
+2. In **Build**, move the cube and bowl. Try cube **201, −74** and bowl **229, 94** in millimetres.
+3. Select **MLX · XY** and click **Play**. Switch between **Scene** and **Wrist** during playback.
+4. **Evaluate** reports lift, grip, release and settling. Click **Save LeRobot v3 episode** to
+   keep the numeric recording. Use **Demonstrate** to load a fixed script and **Task** to inspect the rules.
+
+[Studio guide, cache and dataset format](docs/STUDIO.md) · [Reproduce the smaller wrist demo](docs/TABLETOP.md)
 
 ### What did it learn?
 
-Four scripted demonstrations teach a quadratic model in MLX to predict the six joint
-targets at each tick from the initial lateral offset. In our M1 experiment, the cube
-landed in the bowl at all three held-out offsets (0 and ±4 mm). This is a small
-interpolation test. The arm cannot yet correct for a cube moved mid-trajectory.
-[Reproduce the experiment](docs/TABLETOP.md)
+The Studio model predicts joint targets from the starting XY positions of both objects.
+On an M1 it passed all 16 predefined test layouts, including four combinations at the edges
+of the two work areas. It uses the known positions once at reset. The camera is an observer,
+and the controller cannot yet correct a disturbance during the transfer.
 
 ## What works today
 
@@ -77,14 +78,14 @@ interpolation test. The arm cannot yet correct for a cube moved mid-trajectory.
 | Train | Fit a transfer trajectory or learn a joint feedback controller in MLX |
 | Evaluate | Test new goals against scripted and hold baselines |
 | Inspect | Run the policy in the viewer, replay commands and check reset consistency |
-| Import | Read numeric episodes from a local LeRobotDataset v3 folder |
+| Exchange | Read and write local numeric LeRobotDataset v3 episodes |
 
 In the separate [joint reach task](docs/DEVELOPMENT.md), the learned controller reached all 32 held-out goals. So did the
 scripted expert. The hold baseline reached none. [Experiment details](docs/STATUS.md)
 
 ## Where we're going
 
-Five modes in one native workspace — **Build · Task · Demonstrate · Train · Evaluate**.
+The first five-mode workspace focuses on the SO-101 tabletop.
 Next steps include closed-loop manipulation, more sensors, reinforcement learning,
 visual policies and model conversion. [Read the decisions and roadmap](docs/DIRECTION.md).
 

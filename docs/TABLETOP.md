@@ -6,7 +6,11 @@ pads and a segmented bowl. This simulation is for learning experiments only.
 
 ## Reproduce
 
+This is the small lateral-offset demo. For the separate XY controller, see
+[Studio](STUDIO.md). Use a Bash shell in the repository root for the CLI.
+
 ```bash
+source scripts/setup.sh
 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix tabletop run
 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix tabletop check --capture runs/tabletop/rgb
 cubix tabletop view --wrist

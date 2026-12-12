@@ -10,10 +10,7 @@ MLX network, saves weights, compares controllers on fresh goals and drives the S
 The first example moves a simulated SO-101 to six commanded joint angles. It does not
 observe the cube, infer an end-effector pose, grasp objects or control physical hardware.
 
-## Development and joint reach
-
-For the self-contained manipulation example, start with the [quick start](../README.md#quick-start)
-and [tabletop guide](TABLETOP.md). The instructions here cover the separate reach task. setup
+## Manual setup for an external Steel checkout
 
 Use an Apple silicon Mac with Swift, the macOS SDK, Python 3.12 and uv. Build a
 [steel-metal](https://github.com/skild-ai/steel-metal) checkout with the Python bindings

@@ -77,6 +77,12 @@ struct ObjectProbe {
             guard deviation.isFinite else { throw ViewerError.load("Invalid pose") }
             peak = max(peak, deviation)
         }
+        let (neighbors, _) = try contacts(poses)
+        return (peak, neighbors == [fixed, moving], neighbors == [bowl])
+    }
+
+    func contacts(_ poses: [Transform]) throws -> (Set<Int>, Bool) {
+        var supported = false
         let input = zip(binding.bodyTargets, poses).map { BodyPoseRecord(body: $0, position: $1.position, rotation: $1.rotation) }
         let stream = try producer.detect(poses: BodyPoseStream(records: input), capacity: 512)
         func owner(_ shape: Int32) -> Int {
@@ -85,9 +91,10 @@ struct ObjectProbe {
         var neighbors = Set<Int>()
         for contact in stream.records.prefix(stream.count) {
             let a = owner(contact.shapeA), b = owner(contact.shapeB)
+            if (a == bowl && b == -1) || (a == -1 && b == bowl) { supported = true }
             if a == cube { neighbors.insert(b) }
             if b == cube { neighbors.insert(a) }
         }
-        return (peak, neighbors == [fixed, moving], neighbors == [bowl])
+        return (neighbors, supported)
     }
 }

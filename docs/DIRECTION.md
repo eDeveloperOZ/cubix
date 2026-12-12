@@ -14,9 +14,9 @@ replace any one component without rebuilding the rest of the workflow.
 | Train | Select a model and seed, then train locally using MLX | Checkpoint and reproducible configuration |
 | Evaluate | Compare against baselines and replay a failure | Per-episode metrics and a viewer trace |
 
-These modes are a design target. Today the CLI and Swift viewer expose parts of the workflow.
-A future native UI should call the same operations as headless runs. Changing the UI must
-never change the physics timestep, joint order or success rule.
+[Studio](STUDIO.md) implements a first pass through all five modes for one tabletop task.
+The table describes the broader design target. Keep the native UI and headless runs
+on the same physics timestep, joint order, training code and success rule.
 
 ## Decisions
 
@@ -33,7 +33,7 @@ never change the physics timestep, joint order or success rule.
 
 ## Roadmap in dependency order
 
-1. Manipulation. Extend the calibrated tabletop task beyond lateral offsets. Require physical
+1. Manipulation. Extend [Studio](STUDIO.md) beyond the calibrated XY work areas. Require physical
    contacts, release and final placement across resets. Compare learned and scripted results.
 2. Sensors. Use the synchronized wrist RGB stream to estimate cube position. Add depth,
    force and tactile observations, data export and randomized lighting and materials.
@@ -43,7 +43,7 @@ never change the physics timestep, joint order or success rule.
    an explicit input/output contract and numerical parity tests. Check each model license.
    Evaluate [MLX-VLM](https://github.com/Neywa-Labs/mlx-vlm) and other MLX components for visual
    encoders and language conditioning. Validate robot action heads separately.
-5. Product. Connect the five modes with a native project browser, experiment history and replay.
+5. Product. Extend the five Studio modes with a project browser, experiment history and replay.
    Add further simulation backends when a shared task actually exercises their differences.
 
 Use the scope of Isaac Sim and Isaac Lab as a reference for capabilities. Compare simulation

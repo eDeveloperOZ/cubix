@@ -115,7 +115,7 @@ def object_indices(links):
     return indices
 
 
-def simulate(scene, task, offsets, actions):
+def simulate(scene, task, offsets, actions, *, placements=None):
     """Each world has a distinct initial cube position. The controller never writes cube poses after reset."""
     import steel_metal as sm
 
@@ -142,15 +142,29 @@ def simulate(scene, task, offsets, actions):
         if (actions < bounds[0]).any() or (actions > bounds[1]).any():
             raise ValueError("Target outside joint limits")
         q = sim.joint_q.numpy().copy()
-        q[:, sim.coord_slice("cube_free").start + 1] += np.asarray(offsets) * 0.001
-        initial_y = sim.body_position.numpy()[:, cube, 1].copy()
+        original = sim.body_position.numpy()[:, [cube, bowl], :2].copy()
+        desired = original.copy()
+        if placements is None:
+            desired[:, 0, 1] += np.asarray(offsets) * 0.001
+            delta = desired - original
+        else:
+            positions_mm = np.asarray(placements, dtype="f").reshape(n, 2, 2)
+            desired = positions_mm / 1000
+            # Match Studio's integer millimetre reset before conversion to metres.
+            origin_mm = np.rint(original * 1000)
+            if not np.allclose(original, origin_mm / 1000, rtol=0, atol=1e-7):
+                raise ValueError("Expected tabletop origins in whole millimetres")
+            delta = (positions_mm - origin_mm) / 1000
+        for index, name in enumerate(("cube_free", "bowl_free")):
+            start = sim.coord_slice(name).start
+            q[:, start : start + 2] += delta[:, index]
         sim.set_state(q)
         sim.reset()
         xyz = sim.body_position.numpy()
-        if not np.allclose(
-            xyz[:, cube, 1], initial_y + np.asarray(offsets) * 0.001, atol=1e-6
-        ):
-            raise ValueError("Cube reset positions differ from the requested offsets")
+        if not np.allclose(xyz[:, [cube, bowl], :2], desired, atol=1e-6):
+            raise ValueError(
+                "Object reset positions differ from the requested placements"
+            )
         links = xyz.shape[1]
         qs = [sim.joint_q.numpy()[:, coords].copy()]
         positions = [xyz[:, [cube, bowl], :3].copy()]
