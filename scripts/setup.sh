@@ -5,7 +5,7 @@ export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 if [[ $(uname -sm) != "Darwin arm64" ]]; then echo "Cubix needs an Apple silicon Mac and a native Terminal." >&2; exit 1; fi
 command -v uv >/dev/null || { echo "Install uv first (brew install uv) and reopen Cubix." >&2; exit 1; }
 xcrun --find swift >/dev/null || { echo "Run xcode-select --install first." >&2; exit 1; }
-rev=b667f07bb923ca10a9e7b0a02f83a76faac549e9
+rev=0b8ca0ed1701fe8fa2762837487976920c57d829
 export CUBIX_CACHE="${CUBIX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cubix}"
 [[ $CUBIX_CACHE = /* ]] || { echo "CUBIX_CACHE must be absolute." >&2; exit 1; }
 if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
@@ -17,11 +17,10 @@ if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
     fi
     if ! git -C "$root" rev-parse --verify HEAD >/dev/null 2>&1; then
         echo "Downloading Steel Metal for this Mac…"
-        git -C "$root" fetch --depth=1 https://github.com/skild-ai/steel-metal.git "$rev"
+        git -C "$root" fetch --depth=1 https://github.com/eDeveloperOZ/steel-metal.git "$rev"
         git -C "$root" checkout --detach "$rev"
     fi
     [[ $(git -C "$root" rev-parse HEAD) = "$rev" ]] || { echo "Unexpected revision in $root" >&2; exit 1; }
-    bash scripts/prepare-viewer.sh "$root"
 else
     root="$(cd "$STEEL_METAL_PATH" && pwd)"
     export STEEL_METAL_PATH="$root"

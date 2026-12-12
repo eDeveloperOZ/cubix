@@ -1,4 +1,4 @@
-"""Write small, numeric LeRobotDataset v3.0 recordings without a training stack."""
+"""Write small, local LeRobotDataset v3.0 recordings without a training stack."""
 
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ def stats(columns):
     return result
 
 
-def export(dataset, task, q, actions, position, success):
+def export(dataset, task, q, actions, position, success, *, video=None, goal=None):
     import pandas as pd
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -29,14 +29,23 @@ def export(dataset, task, q, actions, position, success):
     if dataset.exists():
         raise FileExistsError(dataset)
     t, n, j = actions.shape
+    instruction = task.get("instruction", TASK)
+    if goal is not None:
+        if goal.shape != (n, j) or not np.isfinite(goal).all():
+            raise ValueError("Expected one finite goal per episode")
+    elif (
+        position is None
+        or position.shape != (t + 1, n, 2, 3)
+        or not np.isfinite(position).all()
+    ):
+        raise ValueError("Invalid object states")
     if (
         not t
         or not n
         or len(success) != n
         or j != len(task["joints"])
         or q.shape != (t + 1, n, j)
-        or position.shape != (t + 1, n, 2, 3)
-        or not all(np.isfinite(x).all() for x in (q, actions, position))
+        or not all(np.isfinite(x).all() for x in (q, actions))
     ):
         raise ValueError("Invalid episode arrays")
 
@@ -48,7 +57,6 @@ def export(dataset, task, q, actions, position, success):
     columns = {
         "observation.state": episodes(q[:-1]),
         "action": episodes(actions),
-        "observation.environment_state": episodes(position[:-1]),
         "timestamp": (frames / task["fps"]).astype("float32"),
         "frame_index": frames,
         "episode_index": np.repeat(np.arange(n, dtype="int64"), t),
@@ -64,13 +72,18 @@ def export(dataset, task, q, actions, position, success):
             f"{body}.{axis}" for body in ("cube", "bowl") for axis in "xyz"
         ],
     }
+    if goal is None:
+        columns["observation.environment_state"] = episodes(position[:-1])
+    else:
+        columns["observation.goal"] = np.repeat(goal.astype("float32"), t, axis=0)
+        names["observation.goal"] = task["joints"]
     features = {
         k: dict(dtype=str(a.dtype), shape=list(a.shape[1:]) or [1], names=names.get(k))
         for k, a in columns.items()
     }
     info = dict(
         codebase_version="v3.0",
-        robot_type="so101",
+        robot_type=task.get("robot_type", "so101"),
         fps=task["fps"],
         total_frames=n * t,
         total_episodes=n,
@@ -88,7 +101,7 @@ def export(dataset, task, q, actions, position, success):
         start, end = i * t, (i + 1) * t
         row = {
             "episode_index": i,
-            "tasks": [TASK],
+            "tasks": [instruction],
             "length": t,
             "dataset_from_index": start,
             "dataset_to_index": end,
@@ -118,12 +131,19 @@ def export(dataset, task, q, actions, position, success):
                 for k, a in columns.items()
             }
         )
+        summary = stats(columns)
+        if video is not None:
+            from .video import attach
+
+            attach(
+                root, video, info, rows, summary, "wrist" if goal is None else "scene"
+            )
         pq.write_table(table, data)
         pq.write_table(pa.Table.from_pylist(rows), episodes_path)
-        pd.DataFrame({"task_index": [0]}, index=[TASK]).to_parquet(
+        pd.DataFrame({"task_index": [0]}, index=[instruction]).to_parquet(
             meta / "tasks.parquet", engine="pyarrow"
         )
-        for name, obj in [("info", info), ("stats", stats(columns))]:
+        for name, obj in [("info", info), ("stats", summary)]:
             (meta / f"{name}.json").write_text(
                 json.dumps(obj, indent=2, allow_nan=False) + "\n"
             )
@@ -136,12 +156,12 @@ configs:
     path: data/*/*.parquet
 ---
 
-# Cubix · SO-101 tabletop
+# Cubix · Simulated robot episodes
 
-Simulated pick and place in Steel Metal. Each row pairs the pre-step joint
-angles with absolute joint position targets (radians). Environment values
-are cube and bowl XYZ in metres. The terminal row marks task success or
-failure. No camera streams. Inspect the episodes and set licensing before sharing.
+Recorded in Steel Metal. Each row pairs the pre-step joint
+angles with absolute joint position targets (radians). Joint goals use radians. Tabletop
+environment values, when present, are cube and bowl XYZ in metres. The terminal row marks task success or
+failure. Check meta/info.json for available camera streams. Inspect the episodes and set licensing before sharing.
 """)
         root.rename(dataset)
     return dataset

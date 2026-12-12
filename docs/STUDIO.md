@@ -1,12 +1,48 @@
 # Cubix Studio
 
-Start with the [two launchers](../README.md#quick-start). Studio hosts one SO-101
-task in SwiftUI. Both the CLI and Studio use the same [MLX model](../cubix/workspace.py)
-and [success criteria](TABLETOP.md#what-is-measured). The Swift controller drives a
-Steel Metal session one control step at a time. It sets joint targets and only places
-objects at reset. Playback speed depends on the Mac.
+Start with `"./Cubix Studio.command"` in the checkout. The default window is a Steel scene
+editor. **Tabletop demo** opens a separate calibrated pick-and-place example. Switching
+back preserves the editor document.
 
-## Try a transfer
+## Build a project
+
+**Build** starts with a floor. Add a table, cube or robot, or import MJCF. Select an object
+and click a surface to place it. In **Play**, left-drag a movable body by a visible face.
+Steel applies a spring at the hit point. Scroll while holding to move the pull plane in
+depth. Release to let go. **Return to Edit** restores the authored layout. Use **Save As**
+to keep an editable folder or **Open** to revisit one.
+
+**Task** snapshots the current document into `runs/studio/projects/<id>/`. Start with
+the SO-101. Joint reach uses angular joints with bounded position actuators. Use a fixed
+base for the first test. An empty scene or passive model can be simulated in Build but
+needs an actuated robot to train. The instruction labels the dataset. Set the actual goal
+using the angle sliders, tolerance, episode length and final hold duration. Success requires
+all joints within tolerance throughout that final interval. The separation of observations,
+actions, rewards and episode rules follows the
+[Isaac Lab task design](https://isaac-sim.github.io/IsaacLab/main/source/how-to/create_manager_rl_env.html).
+
+**Demonstrate** records a fixed-length episode of the reference controller or your manual
+joint targets. Enable **Record scene RGB** for a fixed external view. Use a longer horizon
+for manual input. At completion the run saves numeric arrays for learning and a local
+LeRobot v3 folder with the instruction, joint angles, goals and commands. Failed episodes
+are retained for inspection. Stopping early discards the partial episode.
+
+**Train** replicates the frozen scene in one Steel Metal session. Select 2, 4, 8 or 16
+worlds, subject to device memory. Each step reads joint state and sends position targets.
+
+- Behavior cloning fits a shared MLX feedback network from a live scripted batch plus
+  completed successful recordings. Goals in the batch vary in distance from the start.
+- RL samples a proportional gain per world and updates a Gaussian policy mean with
+  REINFORCE on MLX. Reward is negative mean absolute angular error plus one for success.
+  The exported controller uses the learned mean. This is a one-parameter baseline.
+
+**Evaluate** loads a checkpoint for the active scene and task into a fresh simulation.
+Use **Projects in Finder** to locate the folder. Reopen that folder in Build and select
+Task to resume. A changed scene or task gets separate outputs. Retraining the same
+method on the same task replaces its current weights. Training and replay are simulated.
+Wall-clock speed depends on the hardware and scene.
+
+## Tabletop demo
 
 - **Train** fits separate cubic surfaces for pick and placement from 25 paired
   [scripts](../examples/tabletop/grid.json). Each object spans a 5 × 5 grid.
@@ -24,20 +60,32 @@ objects at reset. Playback speed depends on the Mac.
   contacts from the last solver substep. The two checks can differ at transitions.
   A completed run updates `runs/studio/latest.json`. Save it before resetting.
 
+### Controllers
+
+**Vision** fits a quadratic pixel-to-table mapping on MLX using the centroid of the red
+cube in 25 initial wrist renders. It predicts cube XY once and takes bowl XY from the
+scene. This calibration assumes the same lighting, camera, object color and starting
+pose. **Track XY** takes world positions from Steel every three frames. It updates the
+pick until frame 75 and the destination until frame 154, blending new commands over six
+frames. Try pulling the cube a few millimetres just after Play. Beyond the calibrated
+bounds the controller retains its last plan. Neither controller trains on arbitrary video.
+
 ## Files on your Mac
 
 The launchers use `~/.cache/cubix` for verified meshes and a pinned Steel checkout
 with its builds. Set an absolute `CUBIX_CACHE` to override the default, or use
-`XDG_CACHE_HOME` to change the parent. The launcher uses a local type alias for
-SwiftUI State in two files in the pinned cache to support standalone Command Line
-Tools. Set `STEEL_METAL_PATH` to use your own compatible checkout without this patch.
+`XDG_CACHE_HOME` to change the parent. Until the editor is available upstream, the launcher pins the
+[Steel editor and joint controls fork](https://github.com/eDeveloperOZ/steel-metal/commit/0b8ca0ed1701fe8fa2762837487976920c57d829).
+The bridge compiles the editor sources with the matching Viewer modules. Custom
+`STEEL_METAL_PATH` checkouts must include SteelViewerEditor and RobotJointControls.
+Additional catalog robots use Steel's own cache.
 The checkout-local `.venv`, `.build` and ignored mesh links are regenerated as needed.
 Deleting the cache requires a new download and build. Keep your work in `runs/`
 or another durable directory. Local outputs are ignored by Git.
 
-## Numeric recordings
+## Tabletop recordings
 
-Use **Save LeRobot v3 episode** in Evaluate, then **Show dataset in Finder**.
+Enable **Record RGB** before Play for wrist video. Use **Save LeRobot v3 episode** in Evaluate, then **Show dataset in Finder**.
 Each save gets a new folder under `runs/studio/datasets/`. To export all four
 expert episodes from the wrist example, run the following in Bash after the demo.
 
@@ -52,8 +100,11 @@ folder contains a dataset card, a shared Parquet data shard, tasks, episode rang
 feature definitions and statistics. Each 30 Hz row pairs six pre-step angles with
 six absolute targets in radians. Environment state stores cube and bowl XYZ in metres.
 The final row marks termination and success. Studio adds `meta/cubix.json` for the
-controller, placement and score. This format covers numeric observations only.
-Wrist PNG inspection samples and Studio movies are separate. Before sharing, check
+controller, placement and score. Optional RGB is stored as H.264 video
+at 640 × 360, encoded with VideoToolbox. One image is sampled before each command.
+The exporter decodes the file and checks presentation timestamps before publishing
+the folder locally. Allow space for temporary uncompressed frames. Wrist PNG inspection
+samples and Studio movies are separate. Before sharing, check
 licenses, review failures and verify with the intended downstream loader. No uploads
 or external accounts are involved.
 
@@ -93,3 +144,23 @@ Swift episode to the corresponding headless world (pass a single dataset directo
 ```bash
 python tests/check_studio.py runs/film/datasets/* runs/studio
 ```
+
+
+## Integration checks
+
+From the same Bash environment, point `SCENE` to a saved editor folder with one fixed
+SO-101. Choose fresh run paths. The first command tests drag, recording, training,
+evaluation and project reopening. The vision check runs the camera calibration and
+saves one episode. The Python check runs in a separate process to load the Steel C
+bindings and evaluates the estimated coordinates against the original placements.
+
+```bash
+CUBIX_WORLD_CHECK="$SCENE" "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-editor
+CUBIX_VISION_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-vision
+"$STEEL_METAL_PATH/Tools/gpu_lock.sh" python tests/check_vision.py runs/check-vision
+CUBIX_TRACK_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-pull
+```
+
+To capture the combined walkthrough, set `CUBIX_TOUR_DIR` to a new directory inside an
+existing parent alongside `CUBIX_WORLD_CHECK`. Encode the generated `%05d.png` files
+at 30 fps. The sequence shows separate experiments and varies playback speed.

@@ -91,7 +91,7 @@ def commands(folder, checkpoint, placements):
     return np.stack([interpolate(times, f, fps) for f in frames], axis=1)
 
 
-def evaluate(folder, run, points):
+def evaluate(folder, run, points, *, observations=None):
     task = json.loads((folder / "task.json").read_text())
     schedule = json.loads((folder / "keyframes.json").read_text())
     release = int(
@@ -99,12 +99,15 @@ def evaluate(folder, run, points):
             task["fps"] * schedule["times"][schedule["phases"].index("Release") - 1]
         )
     )
-    actions = commands(folder, run / "xy.safetensors", points)
+    observed = points if observations is None else observations
+    if len(observed) != len(points):
+        raise ValueError("Mismatched observation batch")
+    actions = commands(folder, run / "xy.safetensors", observed)
     data = simulate(
         folder / "scene.xml", task, np.zeros(len(points)), actions, placements=points
     )
     data.pop("offset_mm")
-    np.savez_compressed(run / "xy.npz", **data, initial_mm=points)
+    np.savez_compressed(run / "xy.npz", **data, initial_mm=points, observed_mm=observed)
     results = []
     for i, point in enumerate(points):
         result = assess(

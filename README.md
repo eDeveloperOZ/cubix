@@ -16,10 +16,10 @@
   <a href="#quick-start">Quick start</a> · <a href="#demo">Demo</a> · <a href="docs/DIRECTION.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-Teach a simulated SO-101 to move a cube into a bowl on your Mac. Record demonstrations in
+Build a scene on your Mac or teach a simulated SO-101 to move a cube into a bowl. Record demonstrations in
 [Steel Metal](https://github.com/skild-ai/steel-metal), train a small policy on the GPU
 with [MLX](https://github.com/ml-explore/mlx), then watch it drive the same scene in Swift.
-Once installed, the loop runs offline. No cloud account or PyTorch required.
+After setup and the first download of each robot, the loop runs offline. No cloud account or PyTorch required.
 
 ## Demo
 
@@ -55,20 +55,27 @@ after cloning.
 "./Cubix Studio.command"
 ```
 
-1. In **Train**, click **Train XY model** to fit the 25 supplied example layouts on the GPU.
-2. In **Build**, move the cube and bowl. Try cube **201, −74** and bowl **229, 94** in millimetres.
-3. Select **MLX · XY** and click **Play**. Switch between **Scene** and **Wrist** during playback.
-4. **Evaluate** reports lift, grip, release and settling. Click **Save LeRobot v3 episode** to
-   keep the numeric recording. Use **Demonstrate** to load a fixed script and **Task** to inspect the rules.
+![Four copies of the same saved scene in Steel Metal](docs/media/worlds.png)
 
-[Studio guide, cache and dataset format](docs/STUDIO.md) · [Reproduce the smaller wrist demo](docs/TABLETOP.md)
+1. **Build** starts on an empty floor. Add an SO-101, table and cube. Press **Play** and
+   drag a face of the cube. Release to let go, then **Return to Edit**.
+2. In **Task**, describe a joint reach and choose target angles, tolerance and timing.
+3. In **Demonstrate**, record the reference controller or move the joint sliders manually.
+   Enable **Record scene RGB** for synchronized video.
+4. In **Train**, choose behavior cloning or a small reinforcement learning experiment.
+   Watch 2, 4, 8 or 16 copies of your scene roll out in parallel.
+5. In **Evaluate**, select the saved policy and press **Play policy**.
 
-### What did it learn?
+### Try the cube transfer
 
-The Studio model predicts joint targets from the starting XY positions of both objects.
-On an M1 it passed all 16 predefined test layouts, including four combinations at the edges
-of the two work areas. It uses the known positions once at reset. The camera is an observer,
-and the controller cannot yet correct a disturbance during the transfer.
+Open **Tabletop demo** in the top bar. Train the XY model or choose **Train wrist vision**.
+In **Build**, try cube **201, −74** and bowl **229, 94** in millimetres. Select a controller
+and press **Play**. **Vision** estimates cube XY from the first wrist image with a known
+bowl position. **Track XY** updates the trajectory from simulator positions if you pull
+the cube early in the approach. Turn on **Record RGB** before Play, then save the LeRobot
+episode from **Evaluate**.
+
+[Studio guide](docs/STUDIO.md) · [Wrist example](docs/TABLETOP.md) · [Measured results](docs/STATUS.md)
 
 ## What works today
 
@@ -78,16 +85,16 @@ and the controller cannot yet correct a disturbance during the transfer.
 | Train | Fit a transfer trajectory or learn a joint feedback controller in MLX |
 | Evaluate | Test new goals against scripted and hold baselines |
 | Inspect | Run the policy in the viewer, replay commands and check reset consistency |
-| Exchange | Read and write local numeric LeRobotDataset v3 episodes |
+| Exchange | Read numeric LeRobotDataset v3 episodes and write episodes with optional RGB video |
 
 In the separate [joint reach task](docs/DEVELOPMENT.md), the learned controller reached all 32 held-out goals. So did the
 scripted expert. The hold baseline reached none. [Experiment details](docs/STATUS.md)
 
 ## Where we're going
 
-The first five-mode workspace focuses on the SO-101 tabletop.
-Next steps include closed-loop manipulation, more sensors, reinforcement learning,
-visual policies and model conversion. [Read the decisions and roadmap](docs/DIRECTION.md).
+The general editor currently trains joint reaching. Pick and place has its own calibrated
+example. Next steps include task templates for object manipulation, continuous visual
+feedback, more sensors and MLX implementations of additional policies. [Read the decisions and roadmap](docs/DIRECTION.md).
 
 ## Bring your own idea
 

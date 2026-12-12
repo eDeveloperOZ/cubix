@@ -100,12 +100,13 @@ struct StudioView: View {
             row("Fit", "Cubic regression")
             row("Compute", "MLX · GPU")
             button(s.trained ? "Train again" : "Train XY model", active: true, enabled: !s.running) { try s.train() }
-            if s.trained { Text("Saved  ·  xy.safetensors").foregroundStyle(mint) }
+            button("Train wrist vision", enabled: !s.running) { try s.calibrate(timed: true) }
+            Text("Vision estimates cube XY from the first wrist image. Bowl XY is supplied.").font(.caption)
         default:
             caption("Episode")
             row("Cube XY", "\(s.mm[0]), \(s.mm[1]) mm")
             row("Bowl XY", "\(s.mm[2]), \(s.mm[3]) mm")
-            row("Controller", s.model == "XY" ? "MLX · XY" : "Script \(s.demo + 1)")
+            row("Controller", s.model == "Demo" ? "Script \(s.demo + 1)" : "MLX · " + s.model)
             Divider()
             if let r = s.result {
                 Text(r.success == true ? "Transfer passed" : "Transfer failed")
@@ -140,11 +141,17 @@ struct StudioView: View {
                 VStack(spacing: 12) {
                     HStack {
                         caption("SO-101   /   Pick and place")
+                        if s.config.movie == nil {
+                            Toggle("Record RGB", isOn: $s.recordVideo).disabled(s.running)
+                        }
                         Spacer()
-                        button("Scene", active: !s.wrist) { s.wrist = false; try s.render() }
+                        button("Scene", active: !s.wrist) { s.wrist = false; s.stage.resetCamera(); try s.render() }
                         button("Wrist", active: s.wrist) { s.wrist = true; try s.render() }
                     }
-                    if let image = s.picture {
+                    if s.config.movie == nil {
+                        ViewerCanvas(stage: s.stage).id(ObjectIdentifier(s.stage))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    } else if let image = s.picture {
                         Image(decorative: image, scale: 1).resizable().scaledToFit()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(ink).clipShape(RoundedRectangle(cornerRadius: 10))
@@ -171,14 +178,17 @@ struct StudioView: View {
                     try s.select("XY")
                 }
                 Spacer()
-                Text("Apple silicon   /   Metal").foregroundStyle(.secondary)
+                button("Vision", active: s.model == "Vision", enabled: !s.running) {
+                    if s.calibrated { try s.select("Vision") } else { s.mode = "Train" }
+                }
+                button("Track XY", active: s.model == "Track", enabled: !s.running) { try s.select("Track") }
                 button("Reset") { try s.reset() }
                 button(s.running ? "Stop" : "▶  Play", active: true) {
                     if s.running { s.stop(); s.message = "Stopped" } else { try s.reset(play: true) }
                 }
             }
         }.font(.system(size: 15)).foregroundStyle(.white).padding(22)
-            .frame(minWidth: 1000, minHeight: 690).background(ink).environment(\.colorScheme, .dark)
+            .frame(minWidth: 1000, minHeight: 690).disabled(s.fitting).background(ink).environment(\.colorScheme, .dark)
     }
 }
 

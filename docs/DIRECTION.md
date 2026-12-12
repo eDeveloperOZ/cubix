@@ -14,7 +14,8 @@ replace any one component without rebuilding the rest of the workflow.
 | Train | Select a model and seed, then train locally using MLX | Checkpoint and reproducible configuration |
 | Evaluate | Compare against baselines and replay a failure | Per-episode metrics and a viewer trace |
 
-[Studio](STUDIO.md) implements a first pass through all five modes for one tabletop task.
+[Studio](STUDIO.md) starts with the Steel editor and a joint-reach template.
+Calibrated tabletop manipulation remains available as a separate demo.
 The table describes the broader design target. Keep the native UI and headless runs
 on the same physics timestep, joint order, training code and success rule.
 
@@ -25,7 +26,10 @@ on the same physics timestep, joint order, training code and success rule.
   Keep learning dependencies out of the solver. Maintain a single implementation.
 - Use Metal for simulation and MLX on GPU for learning. Use shared buffers where practical.
   Keep I/O and control orchestration on the host. Neural Engine work is out of scope.
-- Reuse existing tools through small adapters. Prefer portable scene folders and numeric
+- Save a portable scene snapshot before learning. Keep the exact scene, joint order and
+  measurable task tied to policies. A natural language instruction describes the task.
+  Explicit metrics define success. Evaluate controllers on fresh instances of the same scene.
+- Reuse existing tools through small adapters. Prefer portable scene folders and synchronized
   LeRobot data. Require explicit units, embodiment mapping and time alignment before training
   on an external episode.
 - Developers should be able to add a task, controller, model, sensor or evaluator separately.
@@ -33,12 +37,13 @@ on the same physics timestep, joint order, training code and success rule.
 
 ## Roadmap in dependency order
 
-1. Manipulation. Extend [Studio](STUDIO.md) beyond the calibrated XY work areas. Require physical
-   contacts, release and final placement across resets. Compare learned and scripted results.
-2. Sensors. Use the synchronized wrist RGB stream to estimate cube position. Add depth,
+1. Manipulation. Make pick and place a reusable editor task. Bind gripper, object and
+   destination by identity. Measure contact, release and settling across resets.
+2. Sensors. Move from one calibrated wrist observation to continuous visual tracking. Add depth,
    force and tactile observations, data export and randomized lighting and materials.
-3. Learning. Add batched resets, rewards, termination and truncation, then an MLX reinforcement
-   learning baseline. Compare with imitation on the same tasks and seeds. Train visual policies.
+3. Learning. Extend the joint-feedback RL baseline to per-world resets and independent
+   termination and truncation. Compare against imitation on held-out goals. Add ACT in MLX
+   with action chunks and temporal ensembling, then evaluate a VLA with an explicit action head.
 4. Interoperability. Explore LeRobot checkpoint conversion per architecture, beginning with
    an explicit input/output contract and numerical parity tests. Check each model license.
    Evaluate [MLX-VLM](https://github.com/Neywa-Labs/mlx-vlm) and other MLX components for visual

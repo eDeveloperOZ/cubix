@@ -14,6 +14,9 @@ from .tabletop import interpolate, assess
 
 class Session:
     def __init__(self, folder, run, tmp):
+        from .worlds import Experiment
+
+        self.worlds = Experiment(run.resolve() / "projects", tmp)
         self.folder, self.run, self.tmp = folder, run, tmp
         self.task = json.loads((folder / "task.json").read_text())
         self.grid = json.loads((folder / "grid.json").read_text())
@@ -23,8 +26,18 @@ class Session:
 
     def request(self, msg):
         kind = msg["op"]
+        if kind.startswith("world."):
+            return self.worlds.dispatch(msg)
         p = msg["mm"]
         workspace.validate([p])
+        if kind in {"calibrate", "testVision"}:
+            from .vision import fit, test
+
+            if kind == "calibrate":
+                workspace.train(self.folder, self.path)
+                fit(self.tmp, self.grid, self.run)
+                return {"message": "Calibrated on 25 wrist images"}
+            return {"message": test(self.folder, self.tmp, self.run)}
         if kind == "train":
             workspace.train(self.folder, self.path)
             return {"message": "Fitted 25 layouts on the GPU"}
@@ -43,6 +56,7 @@ class Session:
                 commands[:, None],
                 position[:, None],
                 [result["success"]],
+                video=self.tmp if msg.get("video") else None,
             )
             (dataset / "meta/cubix.json").write_text(
                 json.dumps(
@@ -57,9 +71,14 @@ class Session:
             return {"message": "Saved " + dataset.name, "path": str(dataset.resolve())}
         if kind == "score":
             return self.metrics(msg)
-        if kind != "plan":
+        if kind not in {"plan", "retarget"}:
             raise ValueError("Unknown studio operation")
-        if msg["model"] == "XY":
+        if msg["model"] == "Vision":
+            from .vision import estimate
+
+            xy = estimate(self.tmp / "input.bgra", self.run)
+            actions = workspace.commands(self.folder, self.path, [[*xy, *p[2:]]])[:, 0]
+        elif msg["model"] in {"XY", "Track"}:
             actions = workspace.commands(self.folder, self.path, [p])[:, 0]
         else:
             # Deliberately fixed reference for comparison. Never use a held-out expert as MLX output.
@@ -84,6 +103,7 @@ class Session:
         )
         result = assess(self.task, pos[:, 0], pos[:, 1], flags, release)
         result["mm"] = msg["mm"]
+        result["corrections"] = msg.get("corrections", 0)
         result["model"] = msg["model"]
         (self.run / "latest.json").write_text(json.dumps(result, indent=2) + "\n")
         return result
@@ -114,6 +134,10 @@ def open_studio(folder, run, movie=None):
     with TemporaryDirectory(prefix="cubix-") as tmp:
         session = Session(folder, run, Path(tmp))
         config = dict(
+            calibrated=(run / "vision.safetensors").is_file()
+            and session.path.is_file(),
+            validation=json.loads((folder / "validation.json").read_text()),
+            projects=str(session.worlds.root),
             scene=str((folder / "scene.xml").resolve()),
             joints=session.task["joints"],
             lift_m=session.task["lift_m"],

@@ -13,8 +13,8 @@ observe the cube, infer an end-effector pose, grasp objects or control physical 
 ## Manual setup for an external Steel checkout
 
 Use an Apple silicon Mac with Swift, the macOS SDK, Python 3.12 and uv. Build a
-[steel-metal](https://github.com/skild-ai/steel-metal) checkout with the Python bindings
-and Viewer. Keep its checkout outside this package. Set both paths to absolute paths.
+[compatible Steel checkout](https://github.com/eDeveloperOZ/steel-metal/tree/0b8ca0ed1701fe8fa2762837487976920c57d829)
+with Python bindings, Viewer and SteelViewerEditor. Keep its checkout outside this package. Set both paths to absolute paths.
 
 ```bash
 export STEEL_METAL_PATH="/path/to/steel-metal"

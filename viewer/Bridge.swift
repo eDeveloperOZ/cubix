@@ -15,7 +15,7 @@ struct Trace: Decodable {
     let fps: Double
     let substeps: Int
     let q: [[Float]]
-    let action: [[Float]]
+    var action: [[Float]]
     let iterations: Int?
     let objects: [[[Float]]]?
     let contacts: [[Bool]]?
@@ -27,7 +27,7 @@ private struct Failure: Error {
 }
 
 final class Driver: Controller {
-    let trace: Trace
+    var trace: Trace
     let policy: Policy?
     let dofs: [Int]
     let coordinates: [Int]

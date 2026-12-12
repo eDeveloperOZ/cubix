@@ -47,9 +47,27 @@ The four expert episodes round-tripped through numeric v3 export and import with
 exports (992 expert rows and 248 Studio rows). The wrist view and walkthrough
 are separate from the dataset. No upstream LeRobot training run or Hub upload has been tested.
 
+## 2026-12-13 · Editor projects, visual sensing and feedback
+
+M1, pinned Steel editor 0b8ca0e, macOS Command Line Tools. See the
+[hardware checks](STUDIO.md#integration-checks). The editor started on a floor.
+A top-face spring pull displaced a free cube by 47.8 mm. A saved SO-101 world
+replicated four times. Scripted recording, imitation and four rounds of REINFORCE
+ran on the same project. Both policies reached and held the target on one fresh
+simulation each. The RL experiment learns one feedback gain. Reopening recovered
+the task, both checkpoints and the recorded episode. Other world counts are unverified.
+
+Across 16 test layouts the vision calibration gave 0.13 mm mean and 0.26 mm maximum
+cube XY error. Predicted cube coordinates plus known bowl coordinates passed 16/16
+physical transfers. Color and camera pose were fixed. All 248 decoded wrist timestamps
+matched the action rows. A separate Track XY test used Steel state, dragging a cube from
+(215, −55) to approximately (217, −48) mm during approach. After six updates the cube
+lifted 54.3 mm, stayed gripped for 64 qualifying frames and settled in the bowl.
+
 ## Next experiment
 
-Record wrist frames aligned with each pre-action observation, validate episode
-boundaries and timestamps in a video-aware reader, then compare image-based cube
-localization with known XY on the same held-out layouts. Test disturbances separately
-before claiming closed-loop correction. Keep a fixed script as the baseline.
+Turn pick and place into an editor task with named bodies, robot-specific commands
+and reset validation. Compare the scripted, state-feedback and visual controllers
+under identical disturbances. Test a second scene, background and camera before
+extending the visual claim. Keep ACT and VLA off the method menu until trained
+checkpoints can be evaluated.

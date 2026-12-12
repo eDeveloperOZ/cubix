@@ -9,11 +9,12 @@ import SwiftUI
 typealias Request = @convention(c) () -> Int32
 
 struct StudioConfig: Decodable {
-    let scene: String
+    let scene, projects: String
     let joints: [String]
     let fps, iterations, substeps: Int
     let demos: [[Int]]
-    let trained: Bool
+    let trained, calibrated: Bool
+    let validation: [[Int]]
     let low, high: [Int]
     let movie: String?
     let lift_m, hold_s, settle_s: Double
@@ -40,6 +41,14 @@ final class Studio: ObservableObject {
     @Published var model = "Demo"
     @Published var trained: Bool
     @Published var wrist = false
+    @Published var recordVideo = false
+    @Published var calibrated = false
+    @Published var fitting = false
+    var calibrationTimer: Timer?
+    private var sensor: HeadlessCapture?
+    private var captured = false
+    private var planned = [Int]()
+    @Published var corrections = 0
     @Published var message = ""
     @Published var picture: CGImage?
     @Published var running = false
@@ -48,6 +57,7 @@ final class Studio: ObservableObject {
     @Published var saved: String?
     var timer: Timer?
     private var capture: HeadlessCapture!
+    var stage: ViewerStage { capture.stage }
     private var session: SimulationSession!
     private var camera: Wrist!
     private var probe: ObjectProbe!
@@ -62,6 +72,7 @@ final class Studio: ObservableObject {
         config = try JSONDecoder().decode(StudioConfig.self, from: Data(contentsOf: folder.appendingPathComponent("config.json")))
         scene = URL(fileURLWithPath: config.scene)
         trained = config.trained
+        calibrated = config.calibrated
         if trained {
             model = "XY"
         } else {
@@ -95,6 +106,9 @@ final class Studio: ObservableObject {
 
     private func request(_ op: String) throws -> Reply {
         var input: [String: Any] = ["op": op, "mm": mm, "model": model, "demo": demo]
+        if op == "retarget" { input["mm"] = planned }
+        input["video"] = captured
+        input["corrections"] = corrections
         if op == "score" || op == "export" {
             input["q"] = q
             input["position"] = xyz
@@ -117,7 +131,7 @@ final class Studio: ObservableObject {
     }
 
     func select(_ name: String) throws {
-        if name == "XY" && !trained { mode = "Train"; return }
+        if (name == "XY" || name == "Track") && !trained { mode = "Train"; return }
         model = name
         try reset()
     }
@@ -129,8 +143,105 @@ final class Studio: ObservableObject {
         message = reply.message ?? "Saved"
     }
 
-    func reset(play: Bool = false) throws {
+    // A second renderer observes the same metal session. It never advances physics.
+    private func snapshot(_ file: String) throws {
+        guard let sensor else { throw ViewerError.load("No wrist renderer") }
+        try sensor.stage.player.renderScene.update(poses: session.bodyPoses())
+        try camera.apply(sensor.stage, session: session)
+        let rgb = try sensor.render()
+        guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
+        try Data(rgb.pixels).write(to: folder.appendingPathComponent(file + ".bgra"))
+    }
+
+    private func calibrationImage(_ i: Int) throws {
+        mm = config.demos[i]
+        try reset()
+        try snapshot("grid-\(i)")
+        message = "Wrist calibration · \(i+1) / \(config.demos.count)"
+    }
+
+    private func fitCamera(at original: [Int]) throws {
+        mm = original
+        let reply = try request("calibrate")
+        calibrated = true
+        trained = true
+        model = "Vision"
+        try reset()
+        message = reply.message ?? "Vision ready"
+    }
+
+    // Yield to the UI between renders. Integration checks step the same operations synchronously.
+    func calibrate(timed: Bool = false) throws {
+        guard !fitting else { return }
+        fitting = true
+        let original = mm
+        if !timed {
+            defer { mm = original; fitting = false }
+            for i in config.demos.indices { try autoreleasepool { try calibrationImage(i) } }
+            try fitCamera(at: original)
+            return
+        }
+        var index = 0
+        calibrationTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                do {
+                    if index < self.config.demos.count {
+                        try self.calibrationImage(index)
+                        index += 1
+                    } else {
+                        timer.invalidate()
+                        self.fitting = false
+                        try self.fitCamera(at: original)
+                    }
+                } catch {
+                    timer.invalidate()
+                    self.fitting = false
+                    self.mm = original
+                    try? self.reset()
+                    self.message = String(describing: error)
+                }
+            }
+        }
+    }
+
+    func checkVision(tour: Tour? = nil) throws {
+        try calibrate()
+        for (i, placement) in config.validation.enumerated() {
+            mm = placement
+            try reset()
+            try snapshot("test-\(i)")
+        }
+        print(try request("testVision").message ?? "")
+        mm = config.validation[1]
+        recordVideo = true
+        try reset(play: true, timed: false)
+        while running {
+            try autoreleasepool {
+                if tour != nil { wrist = frame < 140 }
+                try advance()
+                if frame.isMultiple(of: 2) {
+                    try tour?.shot(stage, "Find the red cube from a wrist image",
+                        "25 calibration images   /   known bowl position   /   2× playback")
+                }
+            }
+        }
+        wrist = false
+        guard result?.success == true else { throw ViewerError.load("Vision transfer failed") }
+        print("Vision transfer:", message)
+        try save()
+        print("Recording:", saved ?? "")
+    }
+
+    func reset(play: Bool = false, timed: Bool = true) throws {
         stop()
+        captured = false
+        planned = mm
+        corrections = 0
+        if play && model == "Vision" {
+            try reset()
+            try snapshot("input")
+        }
         frame = 0
         result = nil
         saved = nil
@@ -156,10 +267,15 @@ final class Studio: ObservableObject {
                 content.initialState.q[start+j] += Float(mm[k] - [215,-46,215,75][k]) / 1000
             }
         }
+        sensor = nil
         capture = nil
         session = try SimulationSession(content: content, backend: .metal)
         let stage = try ViewerStage.session(session, of: content, playing: false)
         capture = HeadlessCapture(stage: stage, width: 1080, height: 720)
+        if recordVideo || model == "Vision" || fitting {
+            let observer = try ViewerStage.session(session, of: content, playing: false)
+            sensor = HeadlessCapture(stage: observer, width: 640, height: 360)
+        }
         q = []
         xyz = []
         flags = []
@@ -171,7 +287,7 @@ final class Studio: ObservableObject {
         if play {
             running = true
             message = "Running on Metal"
-            if config.movie == nil {
+            if config.movie == nil && timed {
                 timer = Timer.scheduledTimer(withTimeInterval: 1 / Double(config.fps), repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.attempt { try self?.advance() } }
                 }
@@ -200,11 +316,70 @@ final class Studio: ObservableObject {
 
     func render() throws {
         if wrist { try camera.apply(capture.stage, session: session) }
-        else { capture.stage.resetCamera() }
-        picture = try capture.image()
+        else if frame == 0 || config.movie != nil { capture.stage.resetCamera() }
+        if config.movie != nil { picture = try capture.image() }
+        else { objectWillChange.send() }
+    }
+
+    // Follow the tabletop state during approach. After grasp the cube is
+    // expected to move, so only the destination may change during carry.
+    private func retarget() throws {
+        guard let pos = xyz.last, frame > 0, frame < 154, frame % 3 == 0 else { return }
+        var proposal = planned
+        for i in (frame < 75 ? 0 : 2)..<4 {
+            let coordinate = (1000 * pos[i/2][i%2]).rounded()
+            guard let value = Int(exactly: coordinate) else { throw ViewerError.simulation("Invalid position") }
+            guard (config.low[i]...config.high[i]).contains(value) else {
+                message = "Outside work area · retaining last plan"
+                return
+            }
+            proposal[i] = value
+        }
+        guard proposal != planned else { return }
+        planned = proposal
+        guard let next = try request("retarget").action, next.count == total else {
+            throw ViewerError.load("Invalid target update")
+        }
+        // Smooth the command transition and keep every already applied action intact.
+        for i in frame..<total {
+            let weight = min(1, Float(i - frame + 1) / 6)
+            for j in config.joints.indices {
+                let old = driver.trace.action[i][j]
+                driver.trace.action[i][j] = old + weight * (next[i][j] - old)
+            }
+        }
+        corrections += 1
+        message = "Updated plan · \(corrections) corrections"
+    }
+
+    func checkTracking(tour: Tour? = nil) throws {
+        try train()
+        mm = [215,-55,215,85]
+        model = "Track"
+        try reset(play: true, timed: false)
+        let player = stage.player
+        let eye = SIMD3<Float>(0.615,-0.055,0.255) + player.renderScene.worldOffsets[0]
+        func ray(_ delta: Float) -> PointerRay {
+            PointerRay(origin: eye, direction: SIMD3(-0.385,delta,delta == 0 ? 0 : 0.004), eye: eye, forward: SIMD3(-1,0,0))
+        }
+        while running {
+            if frame == 5 && !player.grab(ray(0)) { throw ViewerError.load("Cube missed") }
+            if (5..<25).contains(frame) { player.drag(ray(min(Float(frame-4) * 0.001, 0.013))) }
+            if frame == 25 { player.release() }
+            try advance()
+            let note = frame < 26 ? "Simulated pull during approach" : "State feedback   /   "+String(corrections)+" trajectory updates"
+            try tour?.shot(stage, running ? "Adapt to a moving cube" : message, note, hold: running ? 1 : 48)
+        }
+        print("Pull test", planned, corrections, message)
+        try save()
+        guard corrections > 0, abs(planned[1]-mm[1]) >= 6, result?.success == true else {
+            throw ViewerError.load("Correction failed or disturbance too small")
+        }
     }
 
     func advance() throws {
+        if model == "Track" { try retarget() }
+        if recordVideo { try snapshot("wrist-\(frame)") }
         try capture.step()
         frame += 1
         guard driver.frame == frame else { throw ViewerError.simulation("Missed control frame") }
@@ -212,6 +387,7 @@ final class Studio: ObservableObject {
         try render()
         if frame == total {
             stop()
+            captured = recordVideo
             result = try request("score")
             mode = "Evaluate"
             message = result?.success == true ? "Transfer complete" : "Transfer failed"
@@ -226,16 +402,32 @@ public func cubixStudio(_ folder: UnsafePointer<CChar>, _ callback: @escaping @c
         try MainActor.assumeIsolated {
             _ = NSApplication.shared
             let studio = try Studio(folder: URL(fileURLWithPath: String(cString: folder)), callback: callback)
-            defer { studio.stop() }
-            if let path = studio.config.movie {
+            defer { studio.calibrationTimer?.invalidate(); studio.stop() }
+            if ProcessInfo.processInfo.environment["CUBIX_TRACK_CHECK"] == "1" {
+                try studio.checkTracking()
+            } else if ProcessInfo.processInfo.environment["CUBIX_VISION_CHECK"] == "1" {
+                try studio.checkVision()
+            } else if let path = studio.config.movie {
                 try studio.movie(to: URL(fileURLWithPath: path))
             } else {
+                let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
+                defer { world.stop(); world.editor.stopPreview() }
+                if let url = ProcessInfo.processInfo.environment["CUBIX_WORLD_CHECK"] {
+                    let tour = try ProcessInfo.processInfo.environment["CUBIX_TOUR_DIR"].map { try Tour(URL(fileURLWithPath: $0)) }
+                    try world.check(URL(fileURLWithPath: url),tour:tour)
+                    if let tour {
+                        try studio.checkVision(tour:tour)
+                        studio.recordVideo = false
+                        try studio.checkTracking(tour:tour)
+                    }
+                    return
+                }
                 ViewerWindow.run(title: "Cubix Studio") { window in
                     if let raw = ProcessInfo.processInfo.environment["CUBIX_QUIT_AFTER"],
                        let seconds = Double(raw), seconds > 0 {
                         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { window.close() }
                     }
-                    return StudioView(s: studio).preferredColorScheme(.dark)
+                    return WorldView(w: world, s: studio).preferredColorScheme(.dark)
                 }
             }
         }
