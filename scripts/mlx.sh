@@ -10,7 +10,7 @@ fi
 git -C "$source_dir" submodule update --init --depth 1 Source/Cmlx/mlx-c
 source scripts/metal.sh
 stamp=.build/SwiftMLX/bindings.stamp
-if [[ -f .build/SwiftMLX/.build/release/MLX.o && "$stamp" -nt scripts/Bindings.swift && "$stamp" -nt scripts/mlx.sh && "$stamp" -nt scripts/metal.sh ]]; then return 0; fi
+if [[ -f .build/SwiftMLX/.build/release/MLX.o && "$stamp" -nt scripts/Bindings.resolved && "$stamp" -nt scripts/Bindings.swift && "$stamp" -nt scripts/mlx.sh && "$stamp" -nt scripts/metal.sh ]]; then return 0; fi
 mkdir -p .build/SwiftMLX
 # Stage only the C bridge, without the shader sources. 0.32.5 added
 # optional global_scale to gather_qmm before sorted_indices.
@@ -23,5 +23,6 @@ cp -R "$source_dir/Source/Cmlx/mlx-c/mlx/c" .build/SwiftMLX/Source/Cmlx/mlx-c/ml
 sed -i '' '1711s/sorted_indices,/std::nullopt, sorted_indices,/' .build/SwiftMLX/Source/Cmlx/mlx-c/mlx/c/ops.cpp
 sed -i '' '642s/std::string(mask_mode)/-1, std::string(mask_mode)/' .build/SwiftMLX/Source/Cmlx/mlx-c/mlx/c/fast.cpp
 cp scripts/Bindings.swift .build/SwiftMLX/Package.swift
-swift build -c release --package-path .build/SwiftMLX -j 4 --target MLX
+cp scripts/Bindings.resolved .build/SwiftMLX/Package.resolved
+swift build --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -c release --package-path .build/SwiftMLX -j 4 --target MLX
 touch "$stamp"

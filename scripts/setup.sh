@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sourced by the launchers from the root of a Cubix checkout.
 set -euo pipefail
-export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+if ! command -v uv >/dev/null; then export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"; fi
 if [[ $(uname -sm) != "Darwin arm64" ]]; then echo "Cubix needs an Apple silicon Mac and a native Terminal." >&2; exit 1; fi
 command -v uv >/dev/null || { echo "Install uv first (brew install uv) and reopen Cubix." >&2; exit 1; }
 xcrun --find swift >/dev/null || { echo "Run xcode-select --install first." >&2; exit 1; }
@@ -36,11 +36,11 @@ export PATH="$PWD/.venv/bin:$PATH"
 python examples/tabletop/fetch.py
 if [[ ! -f "$root/.build/release/libSteelC.dylib" ]]; then
     echo "Building physics. This can take several minutes on first launch."
-    swift build -c release -j 4 --package-path "$root" --product SteelC
+    swift build --cache-path "$CUBIX_CACHE/swiftpm" -c release -j 4 --package-path "$root" --product SteelC
 fi
 if [[ ! -e "$root/Viewer/.build/release/SteelViewer.o" ]]; then
     echo "Building the Swift viewer…"
-    swift build -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
+    swift build --cache-path "$CUBIX_CACHE/swiftpm" -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
 fi
 bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
 if [[ ${CUBIX_NATIVE_BUILD:-0} != 1 && ( ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ) ]]; then
