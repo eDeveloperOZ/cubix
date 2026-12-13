@@ -42,7 +42,7 @@ Six file reads/writes per decision, excluding metadata. Joint control
 skips the image pair. Preplanned trajectories already step locally.
 Video staging, explicit export and project persistence are separate.
 
-## Native measurements
+## First native measurements
 
 Same machine and Steel checkout, native Swift executable, MLX Swift 0.32.3
 and prebuilt MLX Metal 0.32.5. The native recording check exported the
@@ -72,7 +72,7 @@ per run for the two-world statistic. The decision column measures different
 boundaries. Compare the complete live tick for end-to-end latency.
 Do not infer solver acceleration or scaling from two world counts.
 Native startup trials 2.50, 2.52, 2.48 s. Authoring 12.34, 12.05, 12.52 s.
-No instrumented idle samples or isolated training comparison. One separate
+This first series did not sample idle memory or isolate training. One separate
 four-world CLI run measured 238 Adam updates/s for 300 updates including
 setup and checkpoint save. The batch has 1024 scalar examples/update.
 
@@ -102,6 +102,103 @@ training flattened live examples before recorded ones. The reference
 interleaves worlds at each step. Independently trained controllers both
 succeeded. The maximum command difference was 0.00043431 rad and observed
 joint difference was 0.00050203 rad. The native batching order was then
-corrected and unit tested. Repeat the hardware experiment to quantify
-any remaining optimizer differences. These results are distinct from
-the same-checkpoint prediction checks above.
+corrected and unit tested. With the correction, the four-world run and
+single-world replay matched the Python reference exactly for both
+Imitation and RL. Maximum differences were zero in weights, q, actions and
+rewards. These are independent fits on identical data, separate from the
+same-checkpoint tests above.
+
+## Final M1 validation
+
+The macOS 14-targeted build ran on the same macOS 27.2.1 M1. I repeated
+both benchmark series after the hardware checks. Use these figures for
+the current integration build. Same three-run method as above. Native
+ran first. Warm-up, local scheduling and thermal state may affect both.
+
+| Metric | Reference | Final Swift build |
+|---|---:|---:|
+| Window startup proxy, s | 2.57 | 2.46 |
+| Authoring workflow, s | 13.18 | 12.44 |
+| Window peak RSS, MB | 212.5 | 179.3 |
+| Authoring peak RSS, MB | 471.5 | 353.9 |
+| Live RGB tick p50 / p95, ms | 16.71 / 19.15 | 14.37 / 17.11 |
+| Render p50 / p95, ms | 4.01 / 4.72 | 5.35 / 6.07 |
+| Policy p50 / p95, ms | 4.73 / 5.26 | 0.80 / 1.07 |
+| Physics and probes p50 / p95, ms | 7.12 / 8.98 | 7.25 / 9.22 |
+| Live transport file reads/writes per tick | 6 | 0 |
+
+The final live tick median was 14% shorter and the authoring process
+used 25% less peak RSS than the repeated reference. Rendering took
+longer in this series, and physics times were close. The current Swift
+median is higher than the first native result of 11.18 ms. An individual
+installed run reached 11.30 ms. These measurements do not isolate a
+causal effect from the deployment target or a particular kernel.
+
+### Device comparison
+
+Run
+`CUBIX_BENCH=1 "$LOCK" python tests/check_policies.py <checkpoint> ...`
+on the original Imitation, RL and RGB experiment files. Each experiment
+must have a matching NPZ demo. The CLI feeds the same 60 pre-action
+six-joint observations to each device, excluding the first five calls
+from timing. Each call starts with host arrays and ends with a materialized
+Float32 action, including the synchronization. The table shows one run
+in milliseconds, with host fixture decoding outside the timed section.
+
+| Policy | MLX GPU p50 / p95 | MLX CPU p50 / p95 | CPU max error vs Python, rad |
+|---|---:|---:|---:|
+| Imitation | 0.242 / 0.375 | 0.036 / 0.162 | 2.33e-10 |
+| RL | 0.156 / 0.214 | 0.032 / 0.071 | 0 |
+| RGB | 0.287 / 0.301 | 0.080 / 0.089 | 7.45e-9 |
+
+MLX GPU matched all recorded commands exactly. For these single-example
+inputs the CPU completed sooner. Keep the GPU default pending closed-loop
+device comparisons. Training, larger batches and simulation have different
+workloads. Contact sensitivity matters even below the prediction threshold.
+
+### Copy and scheduling audit
+
+- A 640 × 360 capture delivers 921,600 host BGRA bytes. The synchronous
+  Steel render includes readback. The API exposes no owned texture or
+  fence for overlapping capture with MLX. The camera step remains a
+  synchronization point even on unified memory.
+- RGBGrid reduces the frame to 6,912 bytes. Previously the last result
+  stayed referenced across the next mutation. Clearing the live reference
+  allows Swift to reuse the array. In the installed app the address stayed
+  the same in 59/59 adjacent live steps, versus 0/59 for the deliberately
+  retained training frames. `viewer/Timing.swift` records pointer equality,
+  which establishes reuse at this boundary only.
+- Per six-joint RGB decision, MLX constructs inputs from 6,912 feature
+  bytes and 24 joint bytes. The host consumes 24 action bytes. Joint-only
+  prediction constructs 24 bytes each of state and goal. These are logical
+  payload sizes from the typed buffers. MLX intermediates, driver traffic
+  and allocator overhead are excluded. Recording copies 921,600 bytes
+  into a pooled CoreVideo buffer, with row padding handled separately.
+- Capturing the full host frame into an MLX tensor for preprocessing
+  would increase the input payload. Evaluate a GPU reduction when the
+  renderer can lend the original image safely. There is no claim of a
+  measured MPS speedup or zero-copy capture.
+- `Benchmarks/idle.sh` sampled the installed window at seconds 4–7.
+  Resident memory was 175152, 176080, 176080 and 176080 KiB. Cumulative
+  CPU time rose from 1.55 to 1.57 s. This is one idle window.
+- The installed UI test used a 10 ms main-run-loop timer while fitting.
+  It observed 17 in-fit intervals across cancellation and restart, with
+  p50 10.14 ms and p95/max 12.31 ms. Stop at update 80/300 reached idle
+  in 13.39 ms including timer polling. It left no partial checkpoint.
+  This does not measure all UI stalls. Scene setup, synchronous stepping
+  and small tabletop fits still run on the UI thread. The CLT host has
+  no xctrace. GPU idle time and individual kernel timings are unmeasured.
+
+### Contact regression
+
+The first native IK solver produced at most 1.19e-7 rad command error
+on the training traces. Contact and release bias changed enough to fail
+both original layouts. Matching the bounded reference's finite-difference
+step, joint-distance scaling and stopping tolerance restored all 40 rounded
+keyframe sets. The M1 replay then reproduced q and actions exactly across
+six rounds and both varied evaluations. The largest absolute reward
+difference was 1.20e-7. Use `tests/check_replay.py` with corresponding
+experiment directories or a native safetensors file and its original NPZ.
+Two historical live RGB evaluations also matched exactly. The deliberately
+failed pose trajectory gave identical commands and q, with reward error
+below 3e-9. These results do not establish generalization.

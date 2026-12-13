@@ -15,7 +15,8 @@
    credentials out of Git. Check staged paths, attribution and licenses before publishing.
 
 6. For native work read [Architecture](docs/ARCHITECTURE.md) and
-   [Migration](docs/MIGRATION.md). Keep the Python reference usable.
+   [Migration](docs/MIGRATION.md). Use [Runtime](docs/RUNTIME.md) for product integration.
+   Keep the Python reference usable.
    Build with scripts/build-app.sh and scripts/build-runtime.sh. Run
    scripts/check-swift.sh and the applicable tests/native.sh checks.
    Use a disposable copy for reopen tests. Put all generated files in

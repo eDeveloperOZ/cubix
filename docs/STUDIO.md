@@ -22,7 +22,11 @@ The placement preset uses a native calibrated arm planner and a NumPy-compatible
 reset stream. SciPy references below describe the original workflow.
 Native training writes the same policy filenames and preserves the
 previous native training checkpoint in an experiment history folder.
-Evaluation logs represent the latest trial.
+Evaluation logs represent the latest trial. During an editor training job,
+use **Stop and discard partial episode** and wait for the job to stop
+before switching modes. Cancellation is checked during optimizer updates.
+A converter already processing a finished episode may finish separately.
+The tabletop example still replaces its XY and wrist weights on retraining.
 
 [Migration coverage](MIGRATION.md) · [Native hardware checks](../tests/native.sh)
 

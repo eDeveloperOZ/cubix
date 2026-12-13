@@ -33,8 +33,9 @@ the grasp holds. You can inspect and save failures too.
 
 ### Native Studio preview
 
-On an Apple silicon Mac with macOS 27.2, Swift 6.4 Command Line Tools
-and uv, build once from this checkout and launch the app directly.
+The app targets Apple silicon and macOS 14 or later. Hardware testing
+used macOS 27.2.1 on M1. To build from source use Swift 6.4 Command Line
+Tools, Git and uv. Open the built app directly.
 
 ```bash
 ./scripts/build-app.sh

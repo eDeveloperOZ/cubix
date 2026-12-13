@@ -98,7 +98,9 @@ an existing output. See [LeRobotDataset v3](https://huggingface.co/docs/lerobot/
 
 Run from the checkout in Bash. The tested build uses arm64 macOS 27.2.1,
 Swift 6.4.2 Command Line Tools, uv, Python 3.12 during assembly, and Git.
-The native bundle targets macOS 27.2. The older Python workflow above remains available.
+The app and its two bundled dylibs target arm64 macOS 14.0. There is no
+maximum OS version check. Deployment target and build-host requirements
+are separate. Older system releases still need hardware verification.
 
 ```bash
 ./scripts/build-app.sh
@@ -106,8 +108,9 @@ The native bundle targets macOS 27.2. The older Python workflow above remains av
 ./scripts/check-swift.sh
 .build/release/RuntimeChecks ".build/Cubix Studio.app/Contents/Resources/tabletop" | .venv/bin/python tests/check_ik.py
 source scripts/setup.sh
+uv pip install --python .venv/bin/python pytest ruff
 python -m pytest -q
-ruff check cubix tests scripts
+ruff check cubix tests scripts Benchmarks
 export SCENE="/path/to/saved SO-101 scene"
 export LOCK="$STEEL_METAL_PATH/Tools/gpu_lock.sh"
 mkdir -p runs
@@ -156,11 +159,84 @@ the standalone shader build restriction. scripts/mlx.sh checks out the pinned
 Swift API and mlx-c, uses the SwiftPM manifest in scripts/Bindings.swift,
 and links Apple's existing 0.32.5 C++ runtime and metallib. Two build-local
 C++ calls supply new optional global-scale and attention-window defaults.
-The wheel on this machine requires macOS 27.0. Changing versions requires
-rechecking the C signatures and running the policy checks. SwiftPM's
-`--build-system native` is deprecated. No Xcode GUI, Python interpreter,
-absolute framework path or network is required to run a built app's
-native workloads. Build downloads still require network on an empty cache.
+The default SwiftPM engine builds the bindings. The scripts expect Swift
+6.4's release objects and generated module map. Recheck the C signatures
+and policy vectors when changing MLX versions.
+
+The build host originally chose a macOS 27-only wheel. [metal.sh](../scripts/metal.sh)
+selects the [macOS 14 arm64 artifact](https://pypi.org/project/mlx-metal/0.32.5/#files)
+and verifies its SHA-256 before extraction. Keep the matching libmlx,
+libjaccl and mlx.metallib together in Frameworks. They have no interpreter
+dependency. The two Steel shader bundles supply .metal source for runtime
+compilation. The renderer revision comes from the pinned Steel Viewer's
+Package.resolved. The compiler's standalone `metal` executable is unnecessary.
+An empty cache needs network. A built application runs offline.
+
+### Isolated build and hardware acceptance
+
+To exercise the last local commit independently, start at the repository
+root. This creates a separate directory without copying ignored files.
+
+```bash
+set -euo pipefail
+fresh=$(mktemp -d "/private/tmp/Cubix build.XXXXXX")
+git archive HEAD | tar -xf - -C "$fresh"
+(
+    cd "$fresh"
+    unset STEEL_METAL_PATH METAL_SIM_RENDERER_PATH
+    export CUBIX_CACHE="$PWD/cache" UV_CACHE_DIR="$PWD/uv-cache"
+    ./scripts/build-app.sh
+    ./scripts/build-runtime.sh
+    ./scripts/check-swift.sh
+)
+```
+
+Python package versions for the CPython 3.12 build are in
+[build-constraints.txt](../scripts/build-constraints.txt). The default
+SwiftPM cache is shared across builds. To verify a fresh dependency fetch,
+run these additional commands in the isolated copy.
+
+```bash
+export CUBIX_CACHE="$PWD/cache"
+source scripts/metal.sh
+swift package --package-path "$CUBIX_CACHE"/steel-metal/*/Viewer --scratch-path "$PWD/resolve-viewer" --disable-dependency-cache --force-resolved-versions resolve
+swift package --package-path .build/SwiftMLX --scratch-path "$PWD/resolve-mlx" --disable-dependency-cache --force-resolved-versions resolve
+```
+
+For the acceptance run use the original repository after both builds.
+Supply absolute paths. Use a v1 project with the same scene, default joint
+task and four-world training data for the independent training comparison.
+Each script uses Steel's lock. Leave the product checkout and its lock alone.
+
+```bash
+set -euo pipefail
+export SCENE="/path/to/saved SO-101 scene"
+export CUBIX_REFERENCE_PROJECT="/path/to/reference/projects/UUID"
+image=$(./scripts/build-dmg.sh | tail -1)
+CUBIX_INSTALLED_APP=$(./tests/install.sh "$image")
+export CUBIX_INSTALLED_APP
+CUBIX_BENCH=1 ./tests/native.sh
+./tests/headless.sh
+./Benchmarks/idle.sh
+```
+
+`tests/install.sh` mounts the image read-only, copies Studio to a temporary
+Applications directory, checks the binaries and shader resources and
+detaches the image. The suite runs the installed copy with an empty search
+path and no interpreter override, then runs explicit conversion checks
+with the checkout build. The Python test harness reads results separately.
+For legacy model fixtures use the additional check below. It makes private
+copies before evaluation. Supply any number of legacy UUID directories.
+
+```bash
+export CUBIX_WRIST_RUN="/path/to/original/wrist"
+export CUBIX_TUTORIAL_RUN="/path/to/original/tabletop"
+./tests/compat.sh /path/to/projects/UUID /path/to/projects/ANOTHER-UUID
+```
+
+The wrist run must contain xy.safetensors, vision.safetensors and the
+reference vision-results.json. The tutorial run supplies transfer.safetensors.
+See [runtime interfaces](RUNTIME.md) for buffer ownership and UI integration.
 
 ### Local packaging
 

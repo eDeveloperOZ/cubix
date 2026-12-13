@@ -1,0 +1,89 @@
+# Runtime integration contract
+
+Target the native migration branch as one unit. The shared code lives under
+`Sources/`. Keep changes to product screens separate from the actor, file
+and simulation contracts below. The [architecture](ARCHITECTURE.md) maps
+the implementation and [development](DEVELOPMENT.md) covers assembly.
+
+## Public Swift package
+
+Add the local package and import `CubixRuntime`. Its public types have no
+MLX, Steel or UI dependency. `Batch` is `[[Float]]` in world-major order.
+Each row uses the project joint order. Inputs are absolute positions in
+radians. A caller must supply finite values inside the actuator bounds.
+
+```swift
+import CubixRuntime
+
+struct Hold: JointController {
+    func commands(_ positions: Batch, goals: Batch) -> Batch { positions }
+}
+
+let controller = Feedback(gain: 0.35, limit: 0.05)
+let actions = try controller.commands([[0], [0.1]], goals: [[0.2], [0.2]])
+let scores = try Objective.joints(goals: [[0.2], [0.2]], tolerance: 0.05)
+    .score([[[0], [0.1]], [[0.18], [0.19]]], hold: 1)
+```
+
+- Implement `JointController.commands` for another state controller.
+  Return one absolute command per world and joint. The caller advances
+  physics. Keep the sensor and policy on the same pre-action frame.
+- `Objective.score(_:hold:)` takes reset plus T post-action batches,
+  returning a `Score` per world. Joint reward uses the episode mean
+  error and a final success bonus. For `.poses`, pass six channels per
+  target in authored order. Use XYZ metres, distance to target in mm,
+  angular error in degrees and gripper distance in metres. Use `PoseTolerance` in mm
+  and optional degrees. For `.placement`, supply cube XYZ, container XYZ,
+  bilateral grip, exclusive container contact and up-vector Z. All
+  worlds share the horizon. See [checks](../RuntimeChecks/main.swift).
+- `ImageSensor.observe(bgra:stride:)` consumes a value snapshot.
+  `RGBGrid` accepts 640 × 360 BGRA8, first row at the top, with byte
+  stride including padding. Output is 18 × 32 × 3 Float32 in HWC order.
+  Holding past results keeps those arrays alive. Release the previous
+  live sample before requesting the next one.
+- `ResetStream(seed:round:)` reproduces the placement stream. Use round
+  zero for evaluation and positive rounds for training.
+  `mergeRollouts(_:horizon:)` interleaves streams by time before training.
+
+## Headless integration
+
+Use the [C header](../Bindings/CubixSteel.h) with `.build/libCubixSteel.dylib`
+or [Python example](DEVELOPMENT.md#native-development) with `cubix.make`.
+Set `STEEL_METAL_RESOURCES` to a directory containing the Collision and Solver
+bundles before creating a session. Use the [CLI check](../tests/headless.sh)
+for a relocatable directory layout. A CLI checkpoint needs the same joint
+order and task configuration. It does not contain a Studio experiment.
+
+1. Call `cubix_create` with an exported Newton scene folder, ordered
+   LF-separated UTF-8 joint names and number of worlds. Check for NULL.
+2. Call `cubix_step(handle, NULL, out, count)` to reset and observe.
+   Use a non-NULL action buffer for each subsequent step. Both buffers
+   are contiguous, naturally aligned Float32 [worlds, joints], count in
+   elements. The client owns storage through return. The call is synchronous.
+3. Check status before reading output. Code 1 signals a count mismatch.
+   Code 2 signals invalid actions or a simulation failure. Reset or
+   recreate after a failed step. Serialize calls including teardown.
+4. Use `cubix_close` exactly once. Python's context manager handles this.
+   The Python JointReach wrapper adds seeded goals, per-step reward, hold
+   and termination. The C API returns state only.
+
+## Inside Studio
+
+The editor is compiled into Studio because the pinned Steel editor uses
+package-scoped types. These are **internal integration points**, with no
+binary stability guarantee. Keep SwiftUI changes at the `World` boundary.
+
+- On the main actor use `World.change`, `choose`, `saveTask`, `run`,
+  `fitCamera`, `selectCamera` and `stop`. Observe `running`, `busy`,
+  `status`, `issue`, `policies` and `successes`. Use timed runs for UI.
+  Stop requests cooperative cancellation. Wait for idle before starting
+  another job or replacing its project. Keep one owner of each experiment.
+- The viewer owns preview and stepping. `JointDriver` and `SteelEnvironment`
+  share the action convention. For additional models extend `LearnedPolicy`,
+  add a distinct method name, validate shapes and version metadata, and add
+  recorded predictions and a closed-loop test. Keep checkpoint I/O at job
+  boundaries. Use [task identity and shapes](MIGRATION.md#checkpoint-contract).
+- Open a complete project folder by UUID. A different scene or goal must
+  select its own experiment. Never discover weights by the newest filename.
+  Keep camera IDs separate from the observer. The optional dataset adapter
+  can fail independently after the native recording is complete.

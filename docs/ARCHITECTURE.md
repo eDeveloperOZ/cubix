@@ -23,6 +23,9 @@ flowchart TD
     Experiment -. episode boundary .-> Adapter[Optional Python conversion]
 ```
 
+See the [runtime contract](RUNTIME.md) for the supported Swift package,
+C header, Python API and the in-process Studio integration points.
+
 ## Boundaries
 
 - [CubixRuntime](../Sources/CubixRuntime) is a SwiftPM library with no UI,

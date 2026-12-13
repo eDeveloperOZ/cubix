@@ -4,38 +4,47 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
-## 2026-12-13 · Native preview
+## 2026-12-13 · Native integration
 
-M1, macOS 27.2.1, Steel 0b8ca0e. See the [migration checklist](MIGRATION.md),
-[build](DEVELOPMENT.md#native-development) and [measurements](PERFORMANCE.md).
-Built the arm64 app, CLI and C ABI. hdiutil verified a local DMG. The original
-viewer bridge rebuilt and 56 Python tests passed. RuntimeChecks passed the
-custom hold controller, ordered pose near miss, BGRA padding and NumPy reset
-examples. The Swift and Python image paths matched all 1728 features of
-one recorded wrist frame. Imitation, RL and RGB matched six commands over
-60 recorded steps each. Four-world CLI training and reload reached 4/4
-on the same goals. The SDK passed one and four worlds including reset.
+M1, macOS 27.2.1, Swift 6.4.2 CLT, Steel 0b8ca0e. Use
+[the acceptance commands](DEVELOPMENT.md#isolated-build-and-hardware-acceptance)
+and [public interfaces](RUNTIME.md). App build 9751874 targets arm64
+macOS 14.0. Local only. The [migration audit](MIGRATION.md) separates
+supported paths, optional conversion and remaining platform checks.
 
-During migration the native Studio check passed the face pull (47.8 mm),
-four-world imitation and RL, single-world replay (1/1 each) and task reload.
-The two-object search correctly failed (0/1). Live RGB plus joints passed
-1/1 on the demonstration layout with a different observer. Thirteen native
-episode arrays matched reference scores. The tabletop camera localized 16
-layouts with 0.129 mm mean error. The native single transfer passed and
-Python Steel evaluation of the estimates passed 16/16. Track XY corrected
-six times and passed. LeRobot exports aligned 60 and 248 decoded frames.
-With the SciPy adapter the tray passed 7/8 training trials and both evaluation
-layouts. The subsequent Swift planner matched 40 reference keyframe sets
-within 7.01e-8 rad. This alone does not establish contact parity.
-
-Final verification stopped before starting the standalone tray check.
-Another Studio window held Steel's lock for the full 900-second timeout.
-The final build includes the Swift IK planner, tutorial launcher and
-corrected time-major imitation sampling. Its Swift checks and image build
-passed. Do not attribute the earlier GPU results to those final changes.
-After the other session releases the lock, run `./tests/native.sh` with a
-saved scene and a copied v1 reference project, then compare the retrained
-policies using `tests/compare_training.py`.
+- A fresh source tree with separate Cubix and uv caches built Studio,
+  CLI and SDK. Both SwiftPM dependencies also resolved without the
+  shared cache. Bundled resources and frameworks compared byte-for-byte.
+  The independent app passed native RGB training and replay. The verified
+  DMG installed into a temporary Applications folder and opened twice
+  through LaunchServices.
+- `tests/native.sh` passed using the installed copy for native paths and
+  the checkout for conversion. The app received an empty search path,
+  no interpreter override and no checkout. The adapter was unavailable.
+  The 27 native episode scores across seven run groups matched Python.
+  A manual recording, live cancellation at update 80, restart and
+  evaluation passed in the window. See [timings](PERFORMANCE.md#final-m1-validation).
+- The first Swift planner missed both evaluation goals despite small
+  command errors. Matching bounded solver convergence restored the
+  rounded values in 40 IK checks. Exploratory placement passed 7/8
+  tray and 9/16 bowl attempts. Both original and varied layouts passed
+  after reload for each. Training and varied replay q and actions were
+  identical to the reference. The flip-and-stack example failed as expected.
+- Four-world imitation and RL weights, rollouts and evaluation traces
+  matched the reference exactly after correcting time-major sampling.
+  The Python SDK passed 1 and 4 worlds with reset. An isolated CLI
+  trained and reloaded 4/4. `tests/compat.sh` restored both RGB fixtures,
+  trajectory, both placements and three tabletop policies. A failed
+  converter preserved the demonstration. An older RGB NPZ imported
+  with identical state, action, image and success arrays.
+- Wrist localization averaged 0.129 mm. The installed tabletop trial
+  and six-correction pull passed. The separate Python evaluation passed
+  16/16. H.264 and LeRobot timestamps matched at 60 and 248 frames.
+  Swift RuntimeChecks, 61 Python tests and Ruff passed.
+- The legacy smoke suite exposed a local tabletop import shadowing the
+  CLI joint experiment. After separating dispatch, `tests/smoke.sh`
+  passed 32/32 for MLX and expert, 0/32 for hold, and zero deviation
+  in both live and recorded playback across two passes each.
 
 ## 2026-12-13 · Authored poses and live RGB
 
@@ -137,9 +146,10 @@ closed automatically. 51 Python tests and Ruff passed.
 
 ## Next experiment
 
-Finish the remaining [native checks](MIGRATION.md#verification) first.
-Use disposable copies when comparing saved projects.
-
+Use the integration branch with [RUNTIME.md](RUNTIME.md). Keep project
+fixtures disposable. Before making a compatibility or distribution claim,
+repeat the isolated build on another Mac and run the installed suite on
+macOS 14. The M1 source rebuild did not test another OS installation.
 
 Test pose scoring against actual support and near misses, then collect a successful
 manipulation demonstration. Compare RGB plus joints to joints alone with a held-out
