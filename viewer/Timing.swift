@@ -11,7 +11,24 @@ enum Timing {
         if enabled { samples[name(), default: []].append((now - start) * 1000) }
     }
 
+    private static var previous: UInt?
+    private static var reuses = 0, comparisons = 0
+    static func observeStorage(_ features: [Float]) {
+        let address = features.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
+        if let previous {
+            comparisons += 1
+            if previous == address { reuses += 1 }
+        }
+        previous = address
+    }
+
     static func report() {
+        if comparisons > 0 {
+            print("Consecutive feature storage reuses", reuses, "/", comparisons)
+            previous = nil
+            comparisons = 0
+            reuses = 0
+        }
         for key in samples.keys.sorted() {
             let row = samples[key]!
             let warm = row.count > 10 ? 5 : 0

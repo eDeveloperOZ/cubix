@@ -217,7 +217,7 @@ final class World: ObservableObject {
                 }
                 try Task.checkCancellation()
                 await MainActor.run {
-                    if Task.isCancelled { self.job = nil; self.busy = false; self.stop(); return }
+                    if Task.isCancelled { self.job = nil; self.busy = false; self.stop(); self.status = "Stopped"; return }
                     self.busy = false
                     self.job = nil
                     self.attempt { try next(result) }
@@ -227,7 +227,8 @@ final class World: ObservableObject {
                     self.busy = false
                     self.job = nil
                     self.stop()
-                    if !(error is CancellationError) { self.issue = String(describing:error) }
+                    if error is CancellationError { self.status = "Stopped" }
+                    else { self.issue = String(describing:error) }
                 }
             }
         }
@@ -511,8 +512,12 @@ final class World: ObservableObject {
             Timing.record("render", since: began)
             #if NATIVE
             let preprocessing = Timing.now
+            // Drop the previous live view before mutating the grid. Recorded
+            // frames retain their own immutable snapshots via copy-on-write.
+            experiment.image = []
             experiment.image = try experiment.sensor.observe(bgra:rgb.pixels,stride:rgb.bytesPerRow)
             Timing.record("preprocess",since:preprocessing)
+            if Timing.enabled { Timing.observeStorage(experiment.image) }
             if !visualRun {
                 experiment.images.append(experiment.image)
                 try experiment.recording?.append(rgb.pixels,step:step)

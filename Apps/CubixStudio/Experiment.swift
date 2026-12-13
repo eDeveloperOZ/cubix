@@ -74,7 +74,10 @@ final class NativeExperiment {
     }
 
     func load(_ name: String) throws -> LearnedPolicy {
-        try LearnedPolicy(file(name), kind: name, joints: target.count, horizon: task.horizon)
+        try LearnedPolicy(
+            file(name), kind: name, joints: target.count, horizon: task.horizon,
+            identity: ["scene": project.scene, "task": run.lastPathComponent,
+                       "joints": project.names.joined(separator: ","), "architecture": name + "-v1"])
     }
 
     func start(

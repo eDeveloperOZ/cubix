@@ -30,8 +30,14 @@ struct LearnedPolicy {
     let width: Int
     let kind: String
 
-    init(_ url: URL, kind: String, joints: Int, horizon: Int) throws {
+    init(_ url: URL, kind: String, joints: Int, horizon: Int, identity: [String: String] = [:]) throws {
         let (w, metadata) = try loadArraysAndMetadata(url: url)
+        // Legacy weights omit these fields. If present they must agree with the project.
+        for (key, expected) in identity {
+            if let actual = metadata[key], actual != expected {
+                throw RuntimeError.invalid("checkpoint mismatch: " + key)
+            }
+        }
         self.kind = kind
         width = joints
         camera = metadata["camera"]

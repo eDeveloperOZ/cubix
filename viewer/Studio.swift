@@ -66,6 +66,7 @@ final class Studio: ObservableObject {
     private var camera: Wrist!
     private var probe: ObjectProbe!
     private var driver: Driver!
+    var recordedActions: [[Float]] { driver.trace.action }
     private var q = [[Float]](), xyz = [[[Float]]](), flags = [[Bool]]()
     private var base: SimulationContent!
     var total: Int { driver?.trace.action.count ?? 0 }
@@ -292,6 +293,13 @@ final class Studio: ObservableObject {
         wrist = false
         guard result?.success == true else { throw ViewerError.load("Vision transfer failed") }
         print("Vision transfer:", message)
+        #if NATIVE
+        if ProcessInfo.processInfo.environment["CUBIX_STANDALONE_CHECK"] == "1" {
+            guard let video else { throw RuntimeError.invalid("missing wrist movie") }
+            try FileManager.default.copyItem(at: video.url, to: transfer.run.appendingPathComponent("wrist.mp4"))
+            return
+        }
+        #endif
         try save()
         print("Recording:", saved ?? "")
     }
@@ -451,7 +459,11 @@ final class Studio: ObservableObject {
             try tour?.shot(stage, running ? "Adapt to a moving cube" : message, note, hold: running ? 1 : 48)
         }
         print("Pull test", planned, corrections, message)
+        #if NATIVE
+        if ProcessInfo.processInfo.environment["CUBIX_STANDALONE_CHECK"] != "1" { try save() }
+        #else
         try save()
+        #endif
         guard corrections > 0, abs(planned[1]-mm[1]) >= 6, result?.success == true else {
             throw ViewerError.load("Correction failed or disturbance too small")
         }
@@ -495,6 +507,13 @@ func runStudio(folder: URL, callback: @escaping Request) throws {
     let studio = try Studio(folder: folder, callback: callback)
     defer { studio.calibrationTimer?.invalidate(); studio.stop() }
     #if NATIVE
+    if ProcessInfo.processInfo.environment["CUBIX_STANDALONE_CHECK"] == "1", Adapter() != nil {
+        throw RuntimeError.invalid("Python adapter available in standalone check")
+    }
+    if ProcessInfo.processInfo.environment["CUBIX_TRANSFER_CHECK"] == "1" {
+        try studio.checkTransfer()
+        return
+    }
     if CommandLine.arguments.contains("--pick") {
         try studio.tutorial(wrist:CommandLine.arguments.contains("--wrist"))
         return
@@ -510,6 +529,10 @@ func runStudio(folder: URL, callback: @escaping Request) throws {
         let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
         defer { world.stop(); world.editor.stopPreview() }
         #if NATIVE
+        if ProcessInfo.processInfo.environment["CUBIX_JOB_CHECK"] == "1" {
+            try world.checkJob(studio)
+            return
+        }
         if let id = ProcessInfo.processInfo.environment["CUBIX_REOPEN_CHECK"] {
             try world.checkReopen(id)
             return
