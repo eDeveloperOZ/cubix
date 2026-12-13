@@ -128,6 +128,7 @@ struct StudioView: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            #if !NATIVE
             HStack(spacing: 8) {
                 Image(systemName: "cube.transparent.fill").font(.title).foregroundStyle(mint)
                 Text("Cubix").font(.title.bold())
@@ -137,6 +138,7 @@ struct StudioView: View {
                     button(tab, active: tab == s.mode) { s.mode = tab }
                 }
             }
+            #endif
             HStack(spacing: 16) {
                 VStack(spacing: 12) {
                     HStack {
@@ -188,7 +190,7 @@ struct StudioView: View {
                 }
             }
         }.font(.system(size: 15)).foregroundStyle(.white).padding(22)
-            .frame(minWidth: 1000, minHeight: 690).disabled(s.fitting).background(ink).environment(\.colorScheme, .dark)
+            .frame(minWidth: 960, minHeight: 565).disabled(s.fitting).background(ink).environment(\.colorScheme, .dark)
     }
 }
 

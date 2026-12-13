@@ -1,0 +1,460 @@
+import AppKit
+import SteelViewer
+import SteelViewerRender
+import SwiftUI
+
+@MainActor
+final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
+    let world: World
+    var editor: SceneEditor { world.editor }
+    @Published var catalog: EditorCatalog
+    var base: URL { world.projects.deletingLastPathComponent() }
+    var recentFile: URL { base.appendingPathComponent("Recent.json") }
+    @Published var location: URL?
+    @Published var recent = [URL]()
+    @Published var index = WorkspaceIndex()
+    @Published var records = [ModelRecord]()
+    @Published var original: ModelRecord?
+    @Published var documentID = UUID()
+    @Published var loading = false
+    @Published var pendingFields = false
+    @Published var observer = "scene"
+    @Published var example = false
+    private var previousSelection: UUID?
+    var buildOrbit: OrbitCamera?
+    private var savedGoal: Data?
+    private var closer: NSWindowDelegate?
+    private var backSelection: UUID?
+    private var backMode = "Build"
+    private var backCamera = "scene"
+    private var backOrbit: OrbitCamera?
+
+    init(_ world: World) {
+        self.world = world
+        catalog = world.catalog
+        super.init()
+        world.navigateWorkspace = { [weak self] mode in try self?.switchMode(mode) }
+        world.saveWorkspace = { [weak self] in try self?.persist() }
+        if let data = try? Data(contentsOf: recentFile),
+            let paths = try? JSONDecoder().decode([String].self, from: data)
+        {
+            recent = paths.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+
+    var title: String { location?.lastPathComponent ?? (isTemplate ? "SO-101 template" : "Untitled") }
+    @Published private var isTemplate = false
+    var goalData: Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try? encoder.encode(world.task)
+    }
+    var dirty: Bool {
+        original == nil
+            && (pendingFields || editor.saveStatus == .modified || (world.mode == "Task" && savedGoal != goalData))
+    }
+    var saveLabel: String {
+        if original != nil { return "Read only · Original" }
+        if dirty { return "Unsaved changes" }
+        return location == nil ? "New project" : "Saved · v\(index.versions.count)"
+    }
+
+    func perform(_ action: () throws -> Void) {
+        guard !world.running, !loading else { return }
+        do { try action() } catch { world.issue = String(describing: error) }
+    }
+
+    func template() {
+        perform {
+            guard editor.scene.isEmpty else { return }
+            let arm = try SceneEditor.importRobot(at: world.library.arm)
+            try editor.addObject(EditorCatalog.table)
+            try editor.addRobot(arm, name: "SO-101", catalogSource: CatalogRobotAssets.so101.upstreamModel)
+            let selected = editor.scene.entities.last?.id
+            try editor.addObject(EditorCatalog.cube)
+            if let bowl = world.library.objects.first { try editor.addObject(bowl) }
+            editor.select(selected)
+            isTemplate = true
+            OrbitCamera(VisualCamera(target: SIMD3(0.08, 0, 0.36), distance: 0.98, azimuth: -0.94, elevation: 0.39))
+                .apply(to: editor.stage.renderer)
+            world.status = "Select an object to edit it · Open Task to define a goal"
+        }
+    }
+
+    func add(_ robot: EditorCatalog.Robot) {
+        guard !loading else { return }
+        loading = true
+        Task {
+            defer { loading = false }
+            do {
+                let asset =
+                    robot.id == EditorCatalog.so101.id
+                    ? try SceneEditor.importRobot(at: world.library.arm) : try await robot.load()
+                try editor.addRobot(asset, name: robot.name, catalogSource: robot.assets?.upstreamModel)
+                catalog.remember(robot)
+            } catch { world.issue = String(describing: error) }
+        }
+    }
+    func importRobot() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.xml]
+        if panel.runModal() == .OK, let url = panel.url { add(EditorCatalog.Robot(file: url)) }
+    }
+    func exportScene() {
+        if let url = destination("Steel Scene") {
+            perform {
+                try checkFields()
+                if let location { try WorkspaceIndex.requireSeparate(url, from: location) }
+                try editor.scene.save(to: url)
+            }
+        }
+    }
+    func showDatasets() {
+        if let url = original?.run ?? world.experiment?.run { NSWorkspace.shared.open(url) }
+    }
+    func play() {
+        perform {
+            try checkFields()
+            previousSelection = editor.selectedID
+            try editor.togglePreview()
+        }
+    }
+    func previewOff() {
+        if editor.preview != nil {
+            perform {
+                try editor.togglePreview()
+                editor.select(previousSelection)
+            }
+        }
+    }
+
+    func camera(_ id: String) {
+        perform {
+            if world.mode == "Build" { observer = id } else { try world.selectCamera(id) }
+        }
+    }
+
+    func checkFields() throws {
+        guard !pendingFields else { throw ViewerError.load("Apply or revert the transform first.") }
+    }
+    func navigate(_ mode: String) { perform { try switchMode(mode) } }
+
+    func switchMode(_ next: String) throws {
+        guard next != world.mode, original == nil else { return }
+        try checkFields()
+        previewOff()
+        if world.mode == "Build" {
+            guard !editor.scene.isEmpty else { throw ViewerError.load("Add a robot or use the SO-101 template first.") }
+            try persist()
+            let orbit = observer == "scene" ? nil : buildOrbit
+            editor.stage.beforeFrame = nil
+            orbit?.apply(to: editor.stage.renderer)
+            try world.begin()
+            if let draft = index.blankGoal, draft.objects?.isEmpty == true,
+                draft.target.count == world.joints.count, draft.placement == nil
+            {
+                world.task = draft
+            }
+            savedGoal = goalData
+            if observer != "scene", world.viewpoints.contains(where: { $0.id == observer }) {
+                try world.selectCamera(observer)
+            }
+        }
+        if world.mode == "Task", next != "Task" {
+            if next == "Build" && world.task.objects?.isEmpty != true {
+                // World.change allows returning to the editor even for an invalid task.
+                if index.blankGoal != nil { try persist() }
+            } else {
+                try persist()
+            }
+        }
+        if next == "Train" { world.inputCamera = world.cameraID }
+        if world.n == 1, world.cameraID == "scene", let stage = world.stage {
+            world.orbit = OrbitCamera(renderer: stage.renderer)
+        }
+        if next == "Build" {
+            observer = world.cameraID
+            buildOrbit = observer == "scene" ? nil : world.orbit
+            world.orbit?.apply(to: editor.stage.renderer)
+        }
+        try world.change(next)
+        refresh()
+    }
+
+    func refresh() {
+        guard !world.running, let location else { return }
+        do { records = try index.records(in: location) } catch { world.issue = String(describing: error) }
+    }
+    func remember(_ url: URL) throws {
+        recent = [url] + recent.filter { $0.path != url.path }.prefix(9)
+        try JSONEncoder().encode(recent.map(\.path)).write(to: recentFile, options: .atomic)
+    }
+    func automatic() -> URL {
+        base.appendingPathComponent("Workspaces/Untitled " + UUID().uuidString.prefix(8))
+    }
+
+    func persist(to destination: URL? = nil) throws {
+        guard original == nil else { throw ViewerError.load("Create a working copy to edit this experiment.") }
+        try checkFields()
+        let root = destination ?? location ?? automatic()
+        var next = index
+        if let location, let destination { try WorkspaceIndex.requireSeparate(destination, from: location) }
+        if location == nil || destination != nil { try WorkspaceIndex.create(root, copying: location) }
+        if world.mode == "Task", destination != nil, location != nil, let id = next.active,
+            world.task.objects?.isEmpty != true
+        {
+            let copy = try Project(
+                directory: WorkspaceIndex.scene(id, in: root),
+                names: world.joints.map { "\($0.robot)/\($0.name)" },
+                limits: world.joints.map { [$0.range.lowerBound, $0.range.upperBound] })
+            _ = try copy.configure(world.task)
+            next.blankGoal = nil
+        } else if world.mode == "Task" {
+            if world.task.objects?.isEmpty == true {
+                next.blankGoal = world.task
+            } else {
+                try world.saveTask()
+                next.blankGoal = nil
+            }
+        }
+        if editor.scene.isEmpty {
+            next.active = nil
+            next.blankGoal = nil
+        } else if editor.saveStatus == .modified || next.active == nil {
+            let id = UUID()
+            let folder = WorkspaceIndex.scene(id, in: root)
+            try FileManager.default.createDirectory(
+                at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try editor.scene.save(to: folder)
+            if let old = index.active {
+                let views = WorkspaceIndex.scene(old, in: root).appendingPathComponent("cameras")
+                if FileManager.default.fileExists(atPath: views.path) {
+                    try FileManager.default.copyItem(at: views, to: folder.appendingPathComponent("cameras"))
+                }
+            }
+            next.versions.append(id)
+            next.active = id
+            next.blankGoal = nil
+        }
+        let selected = editor.selectedID
+        next.selection = selected
+        if world.mode == "Build" {
+            next.camera = observer
+            next.orbit = SavedCamera(
+                (observer == "scene" ? nil : buildOrbit)?.orbit ?? OrbitCamera(renderer: editor.stage.renderer).orbit)
+        } else {
+            next.camera = world.cameraID
+            if world.n == 1, world.cameraID == "scene", let stage = world.stage {
+                next.orbit = SavedCamera(OrbitCamera(renderer: stage.renderer).orbit)
+            } else if let orbit = world.orbit {
+                next.orbit = SavedCamera(orbit.orbit)
+            }
+        }
+        try next.write(to: root)
+        if world.mode == "Build" && next.active != index.active {
+            world.experiment = nil
+            world.project = nil
+        }
+        if destination != nil && location != nil {
+            let mode = world.mode
+            try load(root)
+            editor.select(selected)
+            if mode != "Build" { try switchMode(mode) }
+            return
+        }
+        if let id = next.active {
+            let folder = WorkspaceIndex.scene(id, in: root)
+            if editor.savedFolder?.path != folder.path {
+                let orbit = OrbitCamera(renderer: editor.stage.renderer)
+                try editor.openScene(editor.scene, from: folder)
+                orbit.apply(to: editor.stage.renderer)
+                editor.select(selected)
+            }
+            world.managedScene = folder
+        } else if editor.saveStatus == .modified {
+            try editor.newScene()
+        }
+        index = next
+        location = root
+        savedGoal = goalData
+        try remember(root)
+        refresh()
+    }
+
+    func destination(_ name: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = "Choose a new folder"
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+    @discardableResult func save(asCopy: Bool = false) -> Bool {
+        do {
+            if asCopy || location == nil {
+                guard let url = destination(asCopy ? title + " copy" : title) else { return false }
+                if original != nil { try fork(url) } else { try persist(to: url) }
+            } else {
+                try persist()
+            }
+            return true
+        } catch {
+            world.issue = String(describing: error)
+            return false
+        }
+    }
+    func confirm() -> Bool {
+        guard !world.running, !loading else {
+            world.issue = "Stop the active operation before closing the project."
+            return false
+        }
+        guard dirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Save changes to “\(title)”?"
+        for name in ["Save", "Cancel", "Discard Changes"] { alert.addButton(withTitle: name) }
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return save()
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
+    func open(_ url: URL? = nil) {
+        if let url {
+            if confirm() { perform { try load(url) } }
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.title = "Choose a Cubix project or Steel scene folder"
+            if panel.runModal() == .OK, let url = panel.url { open(url) }
+        }
+    }
+    func newProject() {
+        if confirm() { perform { try reset(nil, WorkspaceIndex()) } }
+    }
+    func load(_ source: URL) throws {
+        let url = source.standardizedFileURL.resolvingSymlinksInPath()
+        if FileManager.default.fileExists(atPath: WorkspaceIndex.manifest(url).path) {
+            try WorkspaceIndex.verifyTree(url)
+            try reset(url, WorkspaceIndex.read(url))
+        } else {
+            _ = try EditorScene.load(from: url)
+            let root = automatic()
+            try reset(root, WorkspaceIndex.wrap(url, in: root))
+            world.status = "Opened an independent copy of the original scene."
+        }
+    }
+    func reset(_ root: URL?, _ manifest: WorkspaceIndex) throws {
+        previewOff()
+        if let root, let id = manifest.active {
+            let scene = WorkspaceIndex.scene(id, in: root)
+            try editor.openScene(EditorScene.load(from: scene), from: scene)
+            world.managedScene = scene
+            try world.loadCameras(scene)
+        } else {
+            try editor.newScene()
+            world.managedScene = nil
+            world.bookmarks = []
+        }
+        world.inputCamera = "scene"
+        world.recordRGB = false
+        world.varyEvaluation = false
+        world.policies = []
+        world.episodes = 0
+        world.selected = ""
+        observer = manifest.camera ?? "scene"
+        buildOrbit = observer == "scene" ? nil : manifest.orbit?.camera
+        manifest.orbit?.camera.apply(to: editor.stage.renderer)
+        editor.select(manifest.selection)
+        editor.stage.beforeFrame = nil
+        world.stage = nil
+        world.session = nil
+        world.project = nil
+        world.experiment = nil
+        world.mode = "Build"
+        world.cameraID = "scene"
+        world.pickingTarget = nil
+        world.step = 0
+        world.status = "Add a robot or object · Play to preview physics"
+        original = nil
+        index = manifest
+        location = root
+        documentID = UUID()
+        isTemplate = false
+        records = []
+        if let root {
+            try remember(root)
+            refresh()
+        }
+    }
+    func review(_ record: ModelRecord) { perform { try inspect(record) } }
+    func inspect(_ record: ModelRecord) throws {
+        guard let root = location else { return }
+        if original == nil {
+            if dirty { try persist() }
+            backMode = world.mode
+            backSelection = editor.selectedID
+            backCamera = world.mode == "Build" ? observer : world.cameraID
+            backOrbit = world.mode == "Build" ? OrbitCamera(renderer: editor.stage.renderer) : world.orbit
+        }
+        let copy = try record.stage(in: world.folder)
+        do {
+            let scene = try EditorScene.load(from: copy)
+            world.mode = "Build"
+            world.stage = nil
+            world.session = nil
+            editor.stage.beforeFrame = nil
+            try editor.openScene(scene, from: copy)
+            if record.scene.lastPathComponent == index.active?.uuidString {
+                index.orbit?.camera.apply(to: editor.stage.renderer)
+            }
+            world.managedScene = copy
+            try world.change("Evaluate")
+            guard let experiment = world.experiment, experiment.run.lastPathComponent == record.run.lastPathComponent,
+                world.policies.contains(record.method)
+            else { throw ViewerError.load("Experiment identity mismatch") }
+            _ = try experiment.load(record.method)
+            world.selected = record.method
+            world.policies = [record.method]
+            original = record
+        } catch {
+            try load(root)
+            throw error
+        }
+    }
+    func returnToCurrent() {
+        perform {
+            guard let location else { return }
+            try load(location)
+            editor.select(backSelection)
+            backOrbit?.apply(to: editor.stage.renderer)
+            observer = backCamera
+            if backMode != "Build" { try switchMode(backMode) }
+        }
+    }
+    func fork(_ url: URL) throws {
+        guard original != nil, let scene = world.project else { throw ViewerError.load("Choose an experiment") }
+        if let location { try WorkspaceIndex.requireSeparate(url, from: location) }
+        try reset(url, WorkspaceIndex.wrap(scene, in: url))
+        try switchMode("Evaluate")
+    }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { confirm() }
+    func windowWillClose(_ notification: Notification) { closer?.windowWillClose?(notification) }
+
+    func install(_ window: NSWindow) {
+        installMenus(window)
+        closer = window.delegate
+        window.delegate = self
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(calibratedWhite: 0.16, alpha: 1)
+        if let command = ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] {
+            window.setContentSize(NSSize(width: 1152, height: 720))
+            switch command {
+            case "ui": exerciseUI(window)
+            case "tour", "quick": exerciseMotion(command)
+            case "screen", "evaluate", "empty": capture(window, name: command)
+            default: break
+            }
+        }
+    }
+}

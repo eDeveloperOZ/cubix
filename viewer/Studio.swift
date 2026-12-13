@@ -504,6 +504,10 @@ public func cubixStudio(_ folder: UnsafePointer<CChar>, _ callback: @escaping @c
 @MainActor
 func runStudio(folder: URL, callback: @escaping Request) throws {
     _ = NSApplication.shared
+    #if NATIVE
+    let intro = LaunchPanel.start()
+    defer { intro?.finish() }
+    #endif
     let studio = try Studio(folder: folder, callback: callback)
     defer { studio.calibrationTimer?.invalidate(); studio.stop() }
     #if NATIVE
@@ -556,16 +560,26 @@ func runStudio(folder: URL, callback: @escaping Request) throws {
             }
             return
         }
+        #if NATIVE
+        let workspace = Workspace(world)
+        if let command = ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"], try workspace.checkWorkspace(command) { return }
+        #endif
         ViewerWindow.run(title: "Cubix Studio") { window in
             #if NATIVE
             CubixStudio.menu(window)
+            workspace.install(window)
+            DispatchQueue.main.async { intro?.ready() }
             world.worlds = World.defaultCount
             #endif
             if let raw = ProcessInfo.processInfo.environment["CUBIX_QUIT_AFTER"],
                let seconds = Double(raw), seconds > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { window.close() }
             }
+            #if NATIVE
+            return WorkspaceView(workspace, studio).preferredColorScheme(.dark)
+            #else
             return WorldView(w: world, s: studio).preferredColorScheme(.dark)
+            #endif
         }
     }
 }

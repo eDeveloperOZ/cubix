@@ -3,11 +3,8 @@ import AppKit
 import SteelViewer
 
 @MainActor
-struct WorldView: View {
+struct WorldOptions: View {
     @ObservedObject var w: World
-    @ObservedObject var s: Studio
-    @ViewState private var example = false
-    private let accent = Color(red: 0.34, green: 0.91, blue: 0.76)
 
     private func angles(_ values: Binding<[Double]>) -> some View {
         ForEach(w.joints.indices, id: \.self) { index in
@@ -23,7 +20,7 @@ struct WorldView: View {
         }
     }
 
-    @ViewBuilder private var options: some View {
+    @ViewBuilder var body: some View {
         if w.mode == "Task" {
             Picker("Goal", selection: Binding(get: { w.task.kind }, set: { kind in
                 w.attempt { try w.choose(kind) }
@@ -49,7 +46,7 @@ struct WorldView: View {
                 Stepper("Tolerance  " + String(format: "%.2f rad", w.task.tolerance), value: $w.task.tolerance, in: 0.01...0.5, step: 0.01)
                 Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
                 Stepper("Hold  \(w.task.hold) final frames", value: $w.task.hold, in: 1...30)
-                Button("Save task and demonstrate") { w.attempt { try w.change("Demonstrate") } }
+                Button("Save task and demonstrate") { w.attempt { try w.submitTask("Demonstrate") } }
                     .buttonStyle(.borderedProminent)
             }
         } else if w.mode == "Demonstrate" {
@@ -101,7 +98,12 @@ struct WorldView: View {
             Divider()
             Text("RGB imitation").font(.headline)
             Text("Train from successful recordings. The policy reads a live frame and joint angles before every action.").font(.caption)
-            Picker("Input", selection: $w.cameraID) {
+            #if NATIVE
+            let sensor = $w.inputCamera
+            #else
+            let sensor = $w.cameraID
+            #endif
+            Picker("Input", selection: sensor) {
                 Text("Default scene").tag("scene")
                 ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
             }
@@ -117,7 +119,9 @@ struct WorldView: View {
             }.disabled(w.running || w.episodes == 0)
             if w.running { Text("Round \(w.round) · \(w.worlds) worlds") }
         } else {
+            #if !NATIVE
             Text("Evaluate").font(.title2.bold())
+            #endif
             if w.policies.isEmpty {
                 Text("Train a policy for this scene and goal to run an evaluation.")
             } else {
@@ -139,6 +143,15 @@ struct WorldView: View {
         Button(title) { w.attempt { try w.run(w.mode) } }
             .buttonStyle(.borderedProminent).controlSize(.large).disabled(w.running)
     }
+
+}
+
+@MainActor
+struct WorldView: View {
+    @ObservedObject var w: World
+    @ObservedObject var s: Studio
+    @ViewState private var example = false
+    private let accent = Color(red: 0.34, green: 0.91, blue: 0.76)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -180,7 +193,7 @@ struct WorldView: View {
                                     Text(w.task.instruction).font(.headline)
                                     Divider()
                                 }
-                                options.disabled(w.running && w.mode != "Demonstrate")
+                                WorldOptions(w: w).disabled(w.running && w.mode != "Demonstrate")
                                 if w.running {
                                     ProgressView(value: Double(w.step), total: Double(w.task.horizon))
                                     Button("Stop and discard partial episode") { w.stop(); w.status = "Stopped" }
@@ -239,9 +252,9 @@ private struct PlacementOptions: View {
             Stepper("Seed  \(goal.seed)", value: $goal.seed, in: 0...999999)
             Text("Use zero to lock an axis. Start and Goal show the original layout.")
                 .font(.caption).foregroundStyle(.secondary)
-            Button("Save task and train") { w.attempt { try w.change("Train") } }
+            Button("Save task and train") { w.attempt { try w.submitTask("Train") } }
                 .buttonStyle(.borderedProminent)
-            Button("Save task") { w.attempt { try w.saveTask() } }
+            Button("Save task") { w.attempt { try w.submitTask() } }
         }
         .onChange(of: [goal.object, goal.destination]) { _, _ in
             if w.showingGoal { w.attempt { try w.preview(1, goal: true) } }
@@ -283,7 +296,7 @@ private struct ObjectOptions: View {
         Divider()
         Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
         Stepper("Hold  \(w.task.hold) final frames", value: $w.task.hold, in: 1...30)
-        Button("Save task") { w.attempt { try w.saveTask() } }.disabled(goals.isEmpty)
+        Button("Save task") { w.attempt { try w.submitTask() } }.disabled(goals.isEmpty)
     }
 }
 

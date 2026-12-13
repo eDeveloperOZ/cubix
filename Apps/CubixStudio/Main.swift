@@ -78,7 +78,9 @@ enum CubixStudio {
                 keyEquivalent: key)
         }
         NSApp.mainMenu = menu
-        window.setFrameAutosaveName("Cubix Studio")
+        if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasSuffix("_CHECK") || $0 == "CUBIX_QUIT_AFTER" }) {
+            window.setFrameAutosaveName("Cubix Studio")
+        }
     }
 }
 

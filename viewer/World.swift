@@ -74,6 +74,9 @@ struct Goal: Codable {
 final class World: ObservableObject {
     #if NATIVE
     var experiment: NativeExperiment?
+    var navigateWorkspace: ((String) throws -> Void)?
+    var saveWorkspace: (() throws -> Void)?
+    @Published var inputCamera = "scene"
     private var job: Task<Void,Never>?
     private var interactive = false
     @Published var busy = false
@@ -105,6 +108,7 @@ final class World: ObservableObject {
     @Published var manualTargets = [Double]()
     var timer: Timer?
     var project: URL?
+    var managedScene: URL?
     var scene = EditorScene()
     var session: SimulationSession?
     @Published var cameraID = "scene"
@@ -192,7 +196,7 @@ final class World: ObservableObject {
     #if NATIVE
     func fitCamera() {
         guard let experiment, !running else { return }
-        let camera = cameraID
+        let camera = inputCamera
         background { progress in try experiment.fit(camera:camera,progress:progress) } then: { reply in
             self.accept(reply)
             self.selected = "RGB"
@@ -248,7 +252,7 @@ final class World: ObservableObject {
         let root = projects.standardizedFileURL.resolvingSymlinksInPath()
         let saved = editor.savedFolder?.standardizedFileURL.resolvingSymlinksInPath()
         if let saved, case .saved = editor.saveStatus,
-           saved.deletingLastPathComponent().path == root.path,
+           saved.deletingLastPathComponent().path == root.path || saved.path == managedScene?.standardizedFileURL.resolvingSymlinksInPath().path,
            UUID(uuidString: saved.lastPathComponent) != nil {
             project = saved
         } else {
@@ -270,6 +274,14 @@ final class World: ObservableObject {
         manualTargets = task.target
         mode = "Task"
         status = task.objects != nil ? "Edit a goal pose for each object. Start stays unchanged." : task.placement != nil ? "Set the goal, preview it, then train directly from reward." : "Set the target in radians. Hold all joints within tolerance for the final interval."
+    }
+
+    func submitTask(_ next: String? = nil) throws {
+        #if NATIVE
+        if let next, let navigateWorkspace { try navigateWorkspace(next); return }
+        if next == nil, let saveWorkspace { try saveWorkspace(); return }
+        #endif
+        if let next { try change(next) } else { try saveTask() }
     }
 
     func saveTask() throws {

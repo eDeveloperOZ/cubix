@@ -103,13 +103,14 @@ extension World {
 @MainActor
 struct CameraMenu: View {
     @ObservedObject var w: World
+    var editable = true
     var body: some View {
         if w.n == 1 {
             Picker("View", selection: Binding(get: { w.cameraID }, set: { id in w.attempt { try w.selectCamera(id) } })) {
                 Text("Orbit").tag("scene")
                 ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
             }.frame(width: 238)
-            if w.cameraID == "scene" && !w.running {
+            if editable && w.cameraID == "scene" && !w.running {
                 Button("Add camera") { w.attempt { try w.addCamera() } }
                     .help("Save this angle as a fixed project camera")
             }
