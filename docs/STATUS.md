@@ -4,6 +4,18 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Headless sensors
+
+M1, macOS 27.2.1, Steel 0b8ca0e. Run
+`./tests/headless-sensors.sh runs/sensor-input/plan.json --audit` with
+the local [two-layout plan](HEADLESS_SENSORS.md). Six short Metal runs
+passed twice. All 366 images per run set matched the recorded grids.
+Reset restored poses, joints and clock. The red centroid moved 26.42 px
+between layouts. The external Swift scorer accepted both motion episodes
+and rejected four controls. No training, grasp or calibration claim.
+Studio and CLI builds, Swift checks, 61 Python tests and Ruff passed.
+Review the [sensor contract and limits](HEADLESS_SENSORS.md) before UI integration.
+
 ## 2026-12-13 · Native integration
 
 M1, macOS 27.2.1, Swift 6.4.2 CLT, Steel 0b8ca0e. Use

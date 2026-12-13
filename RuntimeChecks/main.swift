@@ -40,6 +40,18 @@ pixels[pixels.count - 44] = 255
 let image = try camera.observe(bgra: pixels, stride: 2600)
 precondition(image.first == 0.0025 && image.last == 0.0025 && image[1] == 0)
 print("Controller, hold, ordered arrivals and padded BGRA passed")
+let observation = try CameraObservation(joints: [0, 0.25], bgra: pixels, stride: 2600, sensor: &camera)
+precondition(observation.joints == [0, 0.25] && observation.features == image)
+precondition(observation.rgb.count == 640 * 360 * 3)
+precondition(observation.rgb.prefix(3) == [255, 0, 0] && observation.rgb.suffix(3) == [0, 0, 255])
+for (joints, bytes, stride) in [([Float.nan], pixels, 2600), ([], pixels, 2600),
+                                ([0], pixels, 0), ([0], pixels + [0], 2600)] {
+    do {
+        _ = try CameraObservation(joints: joints, bgra: bytes, stride: stride, sensor: &camera)
+        preconditionFailure("malformed camera observation")
+    } catch RuntimeError.invalid {}
+}
+print("Camera channel order, padding, top row and input checks passed")
 var reset = ResetStream(seed: 42, round: 1)
 let actual = (0..<4).map { _ in reset.uniform() }
 let expected = [0.7935026873922878, 0.24595865734140498, 0.40442633394152905, 0.6327551812452089]
