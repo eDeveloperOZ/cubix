@@ -92,6 +92,14 @@ adapt(
 adapt(
     "SceneEditor.swift",
     (
+        "    private var poses: [Transform] = []",
+        """    private var poses: [Transform] = []
+    // Fast editor placement only updates these poses, not the paused solver.
+    var displayedPoses: [Transform] {
+        preview == nil ? poses : (stage.player.renderScene.shownPoses?.poses() ?? poses)
+    }""",
+    ),
+    (
         "    func deleteSelection() throws {",
         """    func snapshot(at url: URL) throws {
         try scene.save(to: url)

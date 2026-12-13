@@ -10,8 +10,12 @@ struct SavedCamera: Codable, Identifiable {
     let target: SIMD3<Float>
     let distance, azimuth, elevation, fov: Float
 
-    init(_ orbit: VisualCamera) {
-        id = "fixed_" + UUID().uuidString
+    var name: String?
+    var archived: Bool?
+
+    init(_ orbit: VisualCamera, name: String? = nil, id: String? = nil) {
+        self.id = id ?? "fixed_" + UUID().uuidString
+        self.name = name
         target = orbit.target
         distance = orbit.distance
         azimuth = orbit.azimuth
@@ -74,7 +78,7 @@ extension World {
     func installCameras(_ model: CompiledScene, on stage: ViewerStage) throws {
         viewpoints = try Viewpoint.mounted(scene, model: model, arm: library.arm)
         viewpoints += bookmarks.enumerated().map { i, saved in
-            Viewpoint(id: saved.id, name: "Camera \(i+1)", wrist: nil, fixed: saved.camera)
+            Viewpoint(id: saved.id, name: saved.name ?? "Camera \(i+1)", wrist: nil, fixed: saved.camera)
         }
         if n == 1 {
             orbit?.apply(to: stage.renderer)
@@ -110,10 +114,12 @@ struct CameraMenu: View {
                 Text("Orbit").tag("scene")
                 ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
             }.frame(width: 238)
+            #if !NATIVE
             if editable && w.cameraID == "scene" && !w.running {
                 Button("Add camera") { w.attempt { try w.addCamera() } }
                     .help("Save this angle as a fixed project camera")
             }
+            #endif
         }
     }
 }
@@ -138,11 +144,9 @@ struct BuildCamera: View {
         let stage = editor.stage
         if current == "scene" { orbit = OrbitCamera(renderer: stage.renderer) }
         current = id
-        stage.beforeFrame = { [weak stage] in
-            guard let stage else { return }
-            if let poses = (stage.player as? SessionPlayer)?.session.bodyPoses() ?? stage.player.renderScene.shownPoses?.poses() {
-                try? pov.apply(stage, poses: poses)
-            }
+        stage.beforeFrame = { [weak stage, weak editor] in
+            guard let stage, let editor else { return }
+            try? pov.apply(stage, poses: editor.displayedPoses)
         }
     }
 
@@ -168,5 +172,15 @@ struct BuildCamera: View {
             } catch { editor.error = String(describing: error) }
         }
         .onDisappear { restore() }
+    }
+}
+
+extension World {
+    var canFitRGB: Bool {
+        #if NATIVE
+        return task.observation != nil
+        #else
+        return true
+        #endif
     }
 }

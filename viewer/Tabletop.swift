@@ -36,9 +36,13 @@ final class Wrist {
         try apply(stage, poses: session.bodyPoses())
     }
 
-    func apply(_ stage: ViewerStage, poses: [Transform]) throws {
+    func pose(_ poses: [Transform]) throws -> Transform {
         guard poses.indices.contains(mount) else { throw ViewerError.rendering("Missing camera pose") }
-        let pose = compiled.descriptionFramePose(poses[mount], steelBody: mount) * lens
+        return compiled.descriptionFramePose(poses[mount], steelBody: mount) * lens
+    }
+
+    func apply(_ stage: ViewerStage, poses: [Transform]) throws {
+        let pose = try pose(poses)
         let eye = pose.position + stage.player.renderScene.worldOffsets[0]
         stage.renderer.verticalFieldOfView = fov
         stage.renderer.nearClipDistance = 0.004

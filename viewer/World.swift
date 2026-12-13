@@ -68,6 +68,8 @@ struct Goal: Codable {
     var hold: Int
     var placement: Placement?
     var objects: [ObjectGoal]?
+    // Missing for joint-only and v1 tasks. A visual sensor is part of the task identity.
+    var observation: String?
 }
 
 @MainActor
@@ -113,7 +115,7 @@ final class World: ObservableObject {
     var session: SimulationSession?
     @Published var cameraID = "scene"
     @Published var viewpoints = [Viewpoint]()
-    var bookmarks = [SavedCamera]()
+    @Published var bookmarks = [SavedCamera]()
     var orbit: OrbitCamera?
     var sensor: Viewpoint?
     var visualRun = false
@@ -196,7 +198,10 @@ final class World: ObservableObject {
     #if NATIVE
     func fitCamera() {
         guard let experiment, !running else { return }
-        let camera = inputCamera
+        guard let camera = task.observation else {
+            issue = "Select an RGB observation in Task first."
+            return
+        }
         background { progress in try experiment.fit(camera:camera,progress:progress) } then: { reply in
             self.accept(reply)
             self.selected = "RGB"
@@ -482,8 +487,16 @@ final class World: ObservableObject {
 
     private func startSensors() throws {
         sensor = nil
-        if (recordRGB && operation == "Demonstrate") || visualRun, let session {
-            feed = cameraID
+        #if NATIVE
+        let recordingCamera = navigateWorkspace != nil ? task.observation : (recordRGB ? cameraID : nil)
+        #else
+        let recordingCamera = recordRGB ? cameraID : nil
+        #endif
+        if (recordingCamera != nil && operation == "Demonstrate") || visualRun, let session {
+            feed = visualRun ? cameraID : recordingCamera ?? "scene"
+            guard feed == "scene" || viewpoints.contains(where: { $0.id == feed }) else {
+                throw ViewerError.load("The selected RGB sensor is unavailable. Choose a sensor in Task.")
+            }
             sensor = viewpoints.first { $0.id == feed }
             let observer = try ViewerStage.session(session, of: session.content, playing: false, drawsCollision: false)
             // Orbit recordings use the canonical scene view. Save an angle for a custom feed.

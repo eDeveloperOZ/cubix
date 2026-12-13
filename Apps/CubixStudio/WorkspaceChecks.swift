@@ -43,6 +43,9 @@ extension Workspace {
             FileManager.default.fileExists(atPath: base.appendingPathComponent(".workspace-test").path)
         else { throw ViewerError.load("Use tests/workspace.sh with a disposable run folder") }
         switch command {
+        case "cameras":
+            try verifyCameras()
+            return true
         case "screen":
             template()
             return false

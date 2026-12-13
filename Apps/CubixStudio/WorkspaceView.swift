@@ -286,7 +286,7 @@ struct WorkspaceView: View {
                         historyList
                     } else {
                         group("Hierarchy")
-                        row("Scene", "square.3.layers.3d") { editor.select(nil) }.disabled(desk.pendingFields)
+                        row("Scene", "square.3.layers.3d") { desk.cameraSelection = nil; editor.select(nil) }.disabled(desk.pendingFields)
                         HStack {
                             Image(systemName: "square.grid.3x3")
                             Text("Ground plane")
@@ -298,12 +298,31 @@ struct WorkspaceView: View {
                                 item.name, icon(item), active: editor.selectedID == item.id,
                                 note: joints > 0 ? "\(joints) axes" : ""
                             ) {
-                                if !desk.pendingFields { editor.select(item.id) }
+                                if !desk.pendingFields { desk.cameraSelection = nil; editor.select(item.id) }
                                 showRight = true
                             }.padding(.leading, 10).disabled(editor.preview != nil)
                             if item.model.bodies.contains(where: { $0.name == "wrist_camera" }) {
-                                row("Wrist RGB", "camera") { desk.camera("wrist_" + item.id.uuidString) }
+                                row("Wrist RGB", "camera",active:(mode == .build ? desk.observer : w.cameraID) == "wrist_" + item.id.uuidString) { desk.camera("wrist_" + item.id.uuidString) }
                                     .padding(.leading, 23).disabled(w.running || mode == .train)
+                            }
+                        }
+                        if mode == .build || !w.bookmarks.isEmpty {
+                            group("Cameras")
+                            ForEach(Array(w.bookmarks.enumerated()), id: \.element.id) { i, view in
+                                if view.archived != true {
+                                    row(view.name ?? "Camera \(i+1)", "video", active: mode == .build ? desk.cameraSelection == view.id : w.cameraID == view.id) {
+                                        if mode == .build {
+                                            editor.select(nil)
+                                            desk.cameraSelection = view.id
+                                            showRight = true
+                                        } else { desk.camera(view.id) }
+                                    }.disabled(blocked || desk.pendingFields || mode == .train || editor.preview != nil)
+                                }
+                            }
+                            if edit {
+                                row("Add camera", "plus") { desk.perform { try desk.addFixedCamera(); showRight = true } }
+                                    .disabled(blocked || desk.pendingFields || editor.scene.isEmpty || desk.observer != "scene")
+                                    .help("Save the current orbit as an RGB camera")
                             }
                         }
                     }
@@ -404,11 +423,11 @@ struct WorkspaceView: View {
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(editor.selectedID == nil)
                     Spacer()
-                    BuildObserver(desk: desk, editor: editor)
+
                 } else if mode == .build {
                     Label("Physics preview", systemImage: "play.circle")
                     Spacer()
-                    BuildObserver(desk: desk, editor: editor)
+
                 } else {
                     if desk.original != nil {
                         Label("Original · Read only", systemImage: "lock")
@@ -416,8 +435,9 @@ struct WorkspaceView: View {
                         Text("\(w.n) parallel worlds")
                     }
                     Spacer()
-                    CameraMenu(w: w, editable: desk.original == nil).disabled(w.running && w.recordRGB)
+                    CameraMenu(w:w)
                 }
+                if mode == .build { BuildObserver(desk:desk,editor:editor,w:w) }
             }.controlSize(.small)
             Divider()
             ZStack {
@@ -436,6 +456,7 @@ struct WorkspaceView: View {
                             ? { ray in
                                 desk.perform {
                                     try desk.checkFields()
+                                    desk.cameraSelection = nil
                                     try editor.click(ray)
                                 }
                             } : nil)
@@ -456,6 +477,9 @@ struct WorkspaceView: View {
                             .font(.system(size: 12, weight: .medium)).padding(.vertical, 6).padding(.horizontal, 12)
                             .background(.black.opacity(0.72), in: Capsule()).padding(.bottom, 12)
                         }.allowsHitTesting(false)
+                    }
+                    if edit && desk.observer == "scene" {
+                        CameraGuides(desk:desk,w:w).allowsHitTesting(false)
                     }
                 } else if let stage = w.stage {
                     ViewerCanvas(
@@ -527,7 +551,9 @@ struct WorkspaceView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 13) {
                         if edit {
-                            if let id = editor.selectedID, let item = editor.scene.entity(id) {
+                            if let id = desk.cameraSelection, let camera = w.bookmarks.first(where: { $0.id == id }) {
+                                CameraInspector(desk:desk,camera:camera).id(id)
+                            } else if let id = editor.selectedID, let item = editor.scene.entity(id) {
                                 Label(item.name, systemImage: icon(item)).font(.headline).foregroundStyle(mode.tint)
                                 Divider()
                                 Label("Transform", systemImage: "move.3d").fontWeight(.medium)
@@ -605,75 +631,5 @@ private struct SimulationTransport: View {
                 }
             }.fixedSize()
         }.controlSize(.small)
-    }
-}
-
-@MainActor
-struct BuildObserver: View {
-    @ObservedObject var desk: Workspace
-    @ObservedObject var editor: SceneEditor
-    var orbit: OrbitCamera? {
-        get { desk.buildOrbit }
-        nonmutating set { desk.buildOrbit = newValue }
-    }
-    @ViewState private var mounted = [Viewpoint]()
-
-    private func restore() {
-        editor.stage.beforeFrame = nil
-        orbit?.apply(to: editor.stage.renderer)
-        orbit = nil
-        desk.observer = "scene"
-    }
-
-    private func select(_ id: String) {
-        if id == "scene" {
-            restore()
-            return
-        }
-        guard let pov = mounted.first(where: { $0.id == id }) else { return }
-        let stage = editor.stage
-        if orbit == nil { orbit = OrbitCamera(renderer: stage.renderer) }
-        desk.observer = id
-        stage.beforeFrame = { [weak stage] in
-            guard let stage else { return }
-            if let poses = (stage.player as? SessionPlayer)?.session.bodyPoses()
-                ?? stage.player.renderScene.shownPoses?.poses()
-            {
-                try? pov.apply(stage, poses: poses)
-            }
-        }
-    }
-
-    var body: some View {
-        HStack {
-            if !mounted.isEmpty {
-                Picker("View", selection: Binding(get: { desk.observer }, set: { select($0) })) {
-                    Text("Orbit").tag("scene")
-                    ForEach(mounted) { Text($0.name).tag($0.id) }
-                }.frame(maxWidth: 195)
-            }
-        }
-        .onChange(of: editor.scene.entities.map(\.id), initial: true) { _, _ in
-            let requested = desk.observer
-            editor.stage.beforeFrame = nil
-            mounted = []
-            let scene = editor.scene
-            guard scene.entities.contains(where: { $0.kind == .robot }) || !desk.world.bookmarks.isEmpty else {
-                restore()
-                return
-            }
-            do {
-                _ = try SimulationContent.description(scene.description) { model in
-                    mounted = try Viewpoint.mounted(scene, model: model, arm: desk.world.library.arm)
-                    return nil
-                }
-                mounted += desk.world.bookmarks.enumerated().map { i, saved in
-                    Viewpoint(id: saved.id, name: "Camera \(i+1)", wrist: nil, fixed: saved.camera)
-                }
-                select(mounted.contains(where: { $0.id == requested }) ? requested : "scene")
-            } catch { editor.error = String(describing: error) }
-        }
-        .onChange(of: desk.observer) { _, value in select(value) }
-        .onDisappear { editor.stage.beforeFrame = nil }
     }
 }

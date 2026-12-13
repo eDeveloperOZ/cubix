@@ -19,6 +19,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
     @Published var loading = false
     @Published var pendingFields = false
     @Published var observer = "scene"
+    @Published var cameraSelection: String?
+    @Published var camerasChanged = false
+    @Published var buildViews = [Viewpoint]()
     @Published var example = false
     private var previousSelection: UUID?
     var buildOrbit: OrbitCamera?
@@ -51,7 +54,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
     }
     var dirty: Bool {
         original == nil
-            && (pendingFields || editor.saveStatus == .modified || (world.mode == "Task" && savedGoal != goalData))
+            && (pendingFields || camerasChanged || editor.saveStatus == .modified || (world.mode == "Task" && savedGoal != goalData))
     }
     var saveLabel: String {
         if original != nil { return "Read only · Original" }
@@ -130,7 +133,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
 
     func camera(_ id: String) {
         perform {
-            if world.mode == "Build" { observer = id } else { try world.selectCamera(id) }
+            if world.mode == "Build" { try setBuildView(id) } else { try world.selectCamera(id) }
         }
     }
 
@@ -250,7 +253,11 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
                 next.orbit = SavedCamera(orbit.orbit)
             }
         }
+        if world.mode == "Build", let version = next.active, camerasChanged {
+            try writeCameras(in: WorkspaceIndex.scene(version, in: root))
+        }
         try next.write(to: root)
+        camerasChanged = false
         if world.mode == "Build" && next.active != index.active {
             world.experiment = nil
             world.project = nil
@@ -355,6 +362,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             world.managedScene = nil
             world.bookmarks = []
         }
+        camerasChanged = false
+        cameraSelection = nil
+        buildViews = []
         world.inputCamera = "scene"
         world.recordRGB = false
         world.varyEvaluation = false

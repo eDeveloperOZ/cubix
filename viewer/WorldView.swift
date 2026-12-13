@@ -31,6 +31,9 @@ struct WorldOptions: View {
             }
             TextField("Instruction", text: $w.task.instruction, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...4)
+            #if NATIVE
+            ObservationPicker(w:w)
+            #endif
             if w.task.objects != nil {
                 ObjectOptions(w: w)
             } else if let placement = w.task.placement {
@@ -64,10 +67,14 @@ struct WorldOptions: View {
                 Text("The reference controller moves toward the goal from the current joint angles.")
             }
             Text("\(w.episodes) recorded · successful RGB episodes can train a visual policy.")
+            #if NATIVE
+            ObservationSummary(w:w)
+            #else
             Toggle("Record RGB from selected view", isOn: $w.recordRGB).disabled(w.running)
             if w.recordRGB {
                 Text("Orbit records the default scene camera. Save a custom angle with Add camera. The input stays locked during recording.").font(.caption)
             }
+            #endif
             launch("Record episode")
         } else if w.mode == "Train" {
             Text("Local training").font(.title2.bold())
@@ -99,14 +106,13 @@ struct WorldOptions: View {
             Text("RGB imitation").font(.headline)
             Text("Train from successful recordings. The policy reads a live frame and joint angles before every action.").font(.caption)
             #if NATIVE
-            let sensor = $w.inputCamera
+            ObservationSummary(w:w)
             #else
-            let sensor = $w.cameraID
-            #endif
-            Picker("Input", selection: sensor) {
+            Picker("Input", selection:$w.cameraID) {
                 Text("Default scene").tag("scene")
                 ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
             }
+            #endif
             Button("Train RGB policy") {
                 #if NATIVE
                 w.fitCamera()
@@ -116,7 +122,7 @@ struct WorldOptions: View {
                     w.selected = "RGB"
                 }
                 #endif
-            }.disabled(w.running || w.episodes == 0)
+            }.disabled(w.running || w.episodes == 0 || !w.canFitRGB)
             if w.running { Text("Round \(w.round) · \(w.worlds) worlds") }
         } else {
             #if !NATIVE
