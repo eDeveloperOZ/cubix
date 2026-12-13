@@ -43,7 +43,7 @@ if [[ ! -e "$root/Viewer/.build/release/SteelViewer.o" ]]; then
     swift build -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
 fi
 bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
-if [[ ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ]]; then
+if [[ ${CUBIX_NATIVE_BUILD:-0} != 1 && ( ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ) ]]; then
     ./viewer/build.sh
     echo "$bridgeid" > .build/bridge
 fi

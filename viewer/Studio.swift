@@ -400,48 +400,57 @@ public func cubixStudio(_ folder: UnsafePointer<CChar>, _ callback: @escaping @c
     guard Thread.isMainThread else { return 2 }
     do {
         try MainActor.assumeIsolated {
-            _ = NSApplication.shared
-            let studio = try Studio(folder: URL(fileURLWithPath: String(cString: folder)), callback: callback)
-            defer { studio.calibrationTimer?.invalidate(); studio.stop() }
-            if ProcessInfo.processInfo.environment["CUBIX_TRACK_CHECK"] == "1" {
-                try studio.checkTracking()
-            } else if ProcessInfo.processInfo.environment["CUBIX_VISION_CHECK"] == "1" {
-                try studio.checkVision()
-            } else if let path = studio.config.movie {
-                try studio.movie(to: URL(fileURLWithPath: path))
-            } else {
-                let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
-                defer { world.stop(); world.editor.stopPreview() }
-                if let check = ProcessInfo.processInfo.environment["CUBIX_AUTHOR_CHECK"], ["1", "window"].contains(check) {
-                    try world.checkAuthoring(studio, window: check == "window")
-                    return
-                }
-                if let check = ProcessInfo.processInfo.environment["CUBIX_GOAL_CHECK"], ["1","tray"].contains(check) {
-                    try world.checkPlacement()
-                    return
-                }
-                if let url = ProcessInfo.processInfo.environment["CUBIX_WORLD_CHECK"] {
-                    let tour = try ProcessInfo.processInfo.environment["CUBIX_TOUR_DIR"].map { try Tour(URL(fileURLWithPath: $0)) }
-                    try world.check(URL(fileURLWithPath: url),tour:tour)
-                    if let tour {
-                        try studio.checkVision(tour:tour)
-                        studio.recordVideo = false
-                        try studio.checkTracking(tour:tour)
-                    }
-                    return
-                }
-                ViewerWindow.run(title: "Cubix Studio") { window in
-                    if let raw = ProcessInfo.processInfo.environment["CUBIX_QUIT_AFTER"],
-                       let seconds = Double(raw), seconds > 0 {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { window.close() }
-                    }
-                    return WorldView(w: world, s: studio).preferredColorScheme(.dark)
-                }
-            }
+            try runStudio(folder: URL(fileURLWithPath: String(cString: folder)), callback: callback)
         }
         return 0
     } catch {
         FileHandle.standardError.write(Data("Cubix Studio: \(error)\n".utf8))
         return 1
+    }
+}
+
+@MainActor
+func runStudio(folder: URL, callback: @escaping Request) throws {
+    _ = NSApplication.shared
+    let studio = try Studio(folder: folder, callback: callback)
+    defer { studio.calibrationTimer?.invalidate(); studio.stop() }
+    if ProcessInfo.processInfo.environment["CUBIX_TRACK_CHECK"] == "1" {
+        try studio.checkTracking()
+    } else if ProcessInfo.processInfo.environment["CUBIX_VISION_CHECK"] == "1" {
+        try studio.checkVision()
+    } else if let path = studio.config.movie {
+        try studio.movie(to: URL(fileURLWithPath: path))
+    } else {
+        let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
+        defer { world.stop(); world.editor.stopPreview() }
+        if let check = ProcessInfo.processInfo.environment["CUBIX_AUTHOR_CHECK"], ["1", "window"].contains(check) {
+            try world.checkAuthoring(studio, window: check == "window")
+            return
+        }
+        if let check = ProcessInfo.processInfo.environment["CUBIX_GOAL_CHECK"], ["1","tray"].contains(check) {
+            try world.checkPlacement()
+            return
+        }
+        if let url = ProcessInfo.processInfo.environment["CUBIX_WORLD_CHECK"] {
+            let tour = try ProcessInfo.processInfo.environment["CUBIX_TOUR_DIR"].map { try Tour(URL(fileURLWithPath: $0)) }
+            try world.check(URL(fileURLWithPath: url),tour:tour)
+            if let tour {
+                try studio.checkVision(tour:tour)
+                studio.recordVideo = false
+                try studio.checkTracking(tour:tour)
+            }
+            return
+        }
+        ViewerWindow.run(title: "Cubix Studio") { window in
+            #if NATIVE
+            CubixStudio.menu(window)
+            world.worlds = World.defaultCount
+            #endif
+            if let raw = ProcessInfo.processInfo.environment["CUBIX_QUIT_AFTER"],
+               let seconds = Double(raw), seconds > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { window.close() }
+            }
+            return WorldView(w: world, s: studio).preferredColorScheme(.dark)
+        }
     }
 }
