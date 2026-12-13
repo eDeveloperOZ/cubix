@@ -4,6 +4,17 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · SO-101 contact fidelity
+
+M1, macOS 27.2.1, pinned Steel 0b8ca0e. Run `./tests/contacts.sh --compare`
+for [the diagnostic and opt-in upgrade](CONTACTS.md). The free bowl moved
+42.55 mm under a side push, under 0.001 mm at rest and during entry.
+Bottom, palm and wrist tests passed. The regular grasp metric passed with
+67 bilateral frames. Existing projects retain embedded collision shapes.
+A 16-world stress replay with a moved bowl still had one transient overlap
+above 0.5 mm. Next, isolate the fast squeeze and inspect substep response.
+No changes to Studio controls or the solver.
+
 ## 2026-12-13 · Headless sensors
 
 M1, macOS 27.2.1, Steel 0b8ca0e. Run
