@@ -87,7 +87,12 @@ struct WorldOptions: View {
             Text("Local training").font(.title2.bold())
             if w.task.objects != nil {
                 Text("Search joint trajectories").font(.headline)
+                #if NATIVE
+                Text("Try joint commands to reach the object poses in order and hold for \(w.task.hold) steps. Trajectory replays fixed commands. An RGB policy responds to live observations.")
+                    .font(.caption)
+                #else
                 Text("Score each rollout against your ordered object poses. Successful demonstrations can seed the search.")
+                #endif
             } else if w.task.placement == nil {
                 Picker("Method", selection: $w.method) {
                     Text("Behavior cloning").tag("Imitation")
@@ -109,6 +114,9 @@ struct WorldOptions: View {
                 Text("Fit an MLX network to the live scripted batch and successful recorded episodes. Worlds vary the distance to the target.")
             }
             launch("Train on Metal")
+            #if NATIVE
+            if w.task.objects != nil { TrainingFeedback(w: w) }
+            #endif
             Divider()
             Text("RGB imitation").font(.headline)
             Text("Train from successful recordings. The policy reads a live frame and joint angles before every action.").font(.caption)

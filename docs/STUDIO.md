@@ -157,7 +157,13 @@ previous goal type. Select **Scene goal** to leave a preset.
    target to move it to the end. Unlisted objects have no pose constraint.
 4. **Train → Train on Metal** samples smooth joint trajectories and scores the
    simulated results. A successful manual demonstration can seed the search.
-   **Evaluate → Trajectory → Play policy** replays the best attempt from Start.
+   Native Train shows successes in the last saved round. For each object it
+   counts worlds reaching 1 mm displacement from their own reset at any step
+   and shows the peak across worlds. A change in angular error of at least 1°
+   is a separate signal. Rotations that preserve that error can go undetected.
+   **Trajectory** saves the highest reward across rounds even if every attempt
+   failed. Replay the fixed commands in Evaluate to check the result. An RGB
+   policy instead uses fresh camera and joint observations at each step.
 
 The score checks poses. It cannot prove contact, a particular grasp or support
 by another object. Moving the bowl after authoring requires updating the cube

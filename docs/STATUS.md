@@ -4,6 +4,14 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Train feedback
+
+M1, macOS 27.2.1. Separate app, shared GPU lock. `./tests/authoring.sh training`
+passed with two worlds and two rounds. Unreachable target 0/2, at-start
+control 2/2. Both saved commands and measured 0 mm peak displacement.
+Reopen with four worlds selected still reported two. No learned manipulation
+demonstrated. Swift checks passed and `python -m pytest -q` passed 61 tests.
+
 ## 2026-12-13 · Build and Task authoring
 
 M1, macOS 27.2.1, pinned Steel 0b8ca0e. Separate Authoring Studio
