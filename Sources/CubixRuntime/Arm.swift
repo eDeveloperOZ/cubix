@@ -30,7 +30,7 @@ public struct Arm: Decodable {
     // Damped Gauss-Newton with projected joint limits and decreasing cost.
     private func solve(_ target: SIMD3<Double>, seed: [Double]) throws -> [Double] {
         var q = seed
-        var damping = 0.001
+        var damping = 0.0
         func dot(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + $1.0 * $1.1 } }
         for _ in 0..<80 {
             let residual = error(q, target)
@@ -39,12 +39,23 @@ public struct Arm: Decodable {
             var jacobian = [[Double]]()
             for j in q.indices {
                 var point = q
-                point[j] += 1e-7
+                point[j] += (q[j] < 0 ? -1 : 1) * sqrt(Double.ulpOfOne) * max(1, abs(q[j]))
+                let h = point[j] - q[j]
                 let perturbed = error(point, target)
-                jacobian.append(residual.indices.map { (perturbed[$0] - residual[$0]) * 1e7 })
+                jacobian.append(residual.indices.map { (perturbed[$0] - residual[$0]) / h })
             }
             var system = jacobian.map { a in jacobian.map { dot(a, $0) } + [-dot(a, residual)] }
-            for i in q.indices { system[i][i] += damping }
+            // Coleman–Li scaling in joint coordinates. Match the bounded
+            // reference solver's gradient tolerance before rounding keyframes.
+            var optimality = 0.0
+            for i in q.indices {
+                let descent = system[i][5]
+                let bound = links[i].limits[descent > 0 ? 1 : 0]
+                let distance = max(abs(bound - q[i]), 1e-12)
+                optimality = max(optimality, abs(descent) * distance)
+                system[i][i] += (abs(descent) + damping) / distance
+            }
+            if optimality < 1e-8 { break }
             // Positive definite normal equations, five joints in this preset.
             for i in q.indices {
                 let pivot = system[i][i]
@@ -62,9 +73,9 @@ public struct Arm: Decodable {
             if next < cost {
                 q = candidate
                 if cost - next < 1e-18 { break }
-                damping = max(1e-10, damping * 0.2)
+                damping *= 0.2
             } else {
-                damping *= 10
+                damping = max(0.001, damping * 10)
                 if damping > 1e8 { break }
             }
         }

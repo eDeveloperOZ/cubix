@@ -22,8 +22,7 @@ def compare(native, original):
                 for key in ["q", "action", "reward"]:
                     delta = float(np.max(np.abs(a[key] - b[key])))
                     print(stem, key, delta)
-                    if mode == "train" or name == "RL":
-                        assert delta <= 1e-5
+                    assert delta <= 1e-5
 
 
 def weights(native, original):
@@ -34,6 +33,8 @@ def weights(native, original):
             read(one(path, filename + ".safetensors")) for path in [native, original]
         ]
         assert set(a) == set(b)
+        for key in a:
+            np.testing.assert_allclose(a[key], b[key], atol=1e-5, rtol=0)
         print(
             filename,
             "weight max absolute differences",

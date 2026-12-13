@@ -20,5 +20,5 @@ for line in sys.stdin:
             np.array(data[2:]) - [row["joints"] for row in oracle["keyframes"]]
         ).max()
     )
-assert len(errors) == 40 and max(errors) < 1e-5
+assert len(errors) == 40 and max(errors) == 0
 print("40 planner comparisons, maximum error", max(errors), "rad")
