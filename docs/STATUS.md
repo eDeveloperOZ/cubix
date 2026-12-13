@@ -4,6 +4,56 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Integrated Studio review
+
+M1, macOS 27.2.1, Steel 0b8ca0e. Integration starts at 4afe7e6 and pins
+infrastructure to 9aaa395 including bcaf9c3. [Local review guide](STUDIO.md#local-integrated-review).
+The isolated launcher uses its own bundle ID, example copies and project
+list. The first preview remains frozen. All Metal checks used the shared
+lock and disposable runs.
+
+| Controller | Original | Edited | Repeat after reopening |
+| --- | --- | --- | --- |
+| Wrist RGB, joint target, no bowl | X 215 mm, pass 0.995680 | X 180 mm, pass 0.995229 | Same in reverse order |
+| Placement, two training rounds of two worlds | X 215 mm, miss 0.622984 | X 209 mm, pass 2.709317 | Same in reverse order |
+
+Cube Y was −46 mm and body center Z 315 mm. The checks verify actual
+starts, staged weight bytes and training files including modification
+times. Wrist grids matched 1,728 reference samples before and after View
+changes. One scripted recording supplied 60 frames. The placement planner
+recomputed paths using a learned release adjustment. Its final training
+round passed 2/2 and the original fixed start still missed. These are
+regression checks. Neither test establishes generalization.
+
+- `scripts/build-app.sh`, `scripts/build-runtime.sh`, `scripts/check-swift.sh`
+  and 65 Python tests passed. Use `export CUBIX_APP_DIR="$PWD/.build/Cubix Studio Review.app"`
+  with the app build and test scripts for this configuration.
+- `CUBIX_CONTACT_CATALOG="$CUBIX_APP_DIR/Contents/Resources/tabletop" ./tests/contacts.sh --compare`
+  passed including the reference grasp (62.35 mm peak lift). Set
+  `CUBIX_LEGACY_FIXTURE` to the resulting disposable `old` directory.
+  `./tests/authoring.sh geometry legacyGeometry cameras` verified a 305.2 mm
+  interior, inverted support at 341.843 mm versus 340.511 mm, blocked side
+  penetration, unchanged legacy files and rejection of a changed wall
+  with the same shape count. Wrist translation (−100, 40, 0) mm and 25°
+  rotation passed. Static stack placement does not predict dynamic stability.
+- `./tests/authoring.sh noVideo rgbPair placementPair` (run in subsets)
+  covered both controllers, a blank archive and a manual joint-only episode.
+  `./tests/workspace.sh --headless` passed. `./tests/review.sh <rgbPair-run-root>`
+  pressed the native buttons in two isolated 1152 × 720 content windows.
+  Video reached 1 s with simulation step 0. The second run populated the
+  comparison. [Library](../runs/studio-review/Evidence/recordings.png),
+  [video](../runs/studio-review/Evidence/video.png),
+  [comparison](../runs/studio-review/Evidence/compare.png),
+  [inside](../runs/studio-review/Evidence/inside.png) and
+  [stack](../runs/studio-review/Evidence/stack.png) are local evidence.
+- The native `CUBIX_AUTHOR_CHECK=1` smoke test passed. The trajectory
+  missed as expected and RGB passed 1/1. `tests/check_native_artifacts.py`
+  reproduced four reference scores and verified video timestamps.
+- The separate high-speed contact investigation and macOS 14 verification
+  remain open. Placement was tested before the final video UI change.
+  The delivered binary repeated the RGB and window checks. Legacy NPZ
+  metadata was tested in Python. No external distribution or OS claim.
+
 ## 2026-12-13 · Fixed-start comparison
 
 Adapted Evaluate from `9e7dc35` and `215663e` only. Added checkpoint-content

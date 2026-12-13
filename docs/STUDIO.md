@@ -1,5 +1,36 @@
 # Cubix Studio
 
+## Local integrated review
+
+Open **Cubix Studio Review.command** in the product checkout. It starts
+the frozen native app in `.build/Cubix Studio Review.app` and uses
+`runs/studio-review` for the project list, examples and scene exports.
+Quit other Cubix sessions before starting. Studio holds the shared Steel
+GPU lock while open. The earlier Preview 01 remains separate.
+
+1. Open **Wrist** from Recent projects. In **Demonstrate** select the
+   recording from scene v1 and choose **Watch recording**. The saved
+   wrist video plays independently of the simulation, even with a blank
+   goal on v2. The picker covers all saved scene versions and tasks.
+   Joint-only episodes still show details. A missing video is reported.
+2. In **Evaluate** choose **Replay original** and **Play policy**.
+   Then choose **Test current layout** and **Play policy**. Compare both
+   scores. Changing View leaves the RGB input on the recorded sensor.
+   Select **Current project** to return. Repeat with **Placement** to see
+   how a planned path changes with the starting positions.
+3. For a fresh test create a new SO-101 template. Choose **Joint reach**
+   in Task and select the wrist RGB sensor. Use **Script** and **Record
+   episode** in Demonstrate. After a successful recording choose **Train
+   RGB policy** in Train, then RGB in Evaluate and play.
+
+The footer describes actual saved collision geometry. Stock arm and bowl
+assets have 20 shapes and 3.8 mm walls in this build, versus 4 shapes
+and 3.4 mm on the older template. Opening an old scene retains its
+original assets. Tests across layouts reject different contact geometry.
+Native recordings and NPZ exports with the same base name share one entry.
+NPZ-only details require the optional local Python adapter. Saved MP4s can
+also be read from the existing single-episode LeRobot export folder.
+
 ## Native workspace
 
 Build Studio with `./scripts/build-app.sh`. In an isolated product checkout
