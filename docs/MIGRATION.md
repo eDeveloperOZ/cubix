@@ -89,18 +89,22 @@ stem and retain the source. The adapter only imports training fields.
 - [x] Cancel an active MLX fit in the window, check idle state and absence
   of partial weights, train again, evaluate and close. Test a converter
   that exits early. Check headless reset and stepping from Python.
-- [x] Run a clean-source rebuild on the M1. Check kernel files, library
-  load paths and deployment minima. Run the installed app with an empty
-  executable search path and no available adapter.
+- [x] Run [the isolated rebuild](DEVELOPMENT.md#isolated-build-and-hardware-acceptance)
+  on the M1 with a fresh build home, interpreter and dependency caches.
+  Check MLX binaries, 47 Steel shader sources, library load paths and
+  deployment minima. Run the installed app with the temporary source,
+  dependency and interpreter paths unavailable and no adapter.
+- [ ] Repeat on an independent clean Apple silicon Mac. Run the installed
+  hardware suite on macOS 14 before claiming support for that target.
 - [x] Document the measured capture, grid storage and MLX synchronization
   boundaries, application memory and numerical tolerances.
 
 ## Remaining boundaries from the mission audit
 
-- This is a local integration build. A second clean Mac and actual macOS
-  14 execution remain unverified. No signing identity, notarization or
-  public distribution was used. Keep the compatibility checks in the
-  release procedure.
+- The local rebuild verifies functional reproducibility with the same
+  OS, Apple SDK and driver. Resources and frameworks match across builds.
+  Executables differ and contain build paths. No distribution signing,
+  notarization or public release was performed.
 - CubixRuntime is the public Swift package. The Steel and learning source
   groups are shared inside the built targets. The C and Python interfaces
   expose joint reach. Arbitrary Studio projects have no general headless

@@ -17,10 +17,6 @@ for file in "$app/Contents/MacOS/Cubix Studio" "$app"/Contents/Frameworks/*.dyli
         exit 1
     fi
 done
-[[ -s "$app/Contents/Frameworks/mlx.metallib" ]]
-for target in Solver Collision; do
-    dir="$app/Contents/Resources/steel-metal_$target.bundle/Contents/Resources/Shaders"
-    [[ -n $(find "$dir" -name '*.metal' -size +0 -print -quit) ]] || { echo "Missing $target shaders" >&2; exit 1; }
-done
 [[ -z $(find "$app" \( -type l -o -name '*.py' -o -name '*.pyc' \) -print -quit) ]]
+"$(dirname "$0")/check_metal.sh" "$app" >&2
 (cd "$app" && pwd -P)

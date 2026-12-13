@@ -12,18 +12,27 @@ and [public interfaces](RUNTIME.md). App build 9751874 targets arm64
 macOS 14.0. Local only. The [migration audit](MIGRATION.md) separates
 supported paths, optional conversion and remaining platform checks.
 
-- A fresh source tree with separate Cubix and uv caches built Studio,
-  CLI and SDK. Both SwiftPM dependencies also resolved without the
-  shared cache. Bundled resources and frameworks compared byte-for-byte.
-  The independent app passed native RGB training and replay. The verified
-  DMG installed into a temporary Applications folder and opened twice
-  through LaunchServices.
-- `tests/native.sh` passed using the installed copy for native paths and
-  the checkout for conversion. The app received an empty search path,
-  no interpreter override and no checkout. The adapter was unavailable.
-  The 27 native episode scores across seven run groups matched Python.
-  A manual recording, live cancellation at update 80, restart and
-  evaluation passed in the window. See [timings](PERFORMANCE.md#final-m1-validation).
+- `./tests/clean-build.sh` built Studio, CLI, SDK and DMG from the Git
+  tree of 8dabf74 with a new build home, managed CPython 3.12.13 and fresh
+  dependency and compiler caches. Renderer a80d38a and Swift Numerics
+  1.1.1 matched their locks. Both builds had identical Resources and
+  Frameworks. Executables differed and included build-specific paths.
+  CLT reported missing search directories. No deployed binary linked
+  there. Studio, CLI, SDK and both MLX libraries reported minos 14.0.
+- The DMG copy matched its input bundle. The additional installation
+  checks verified 47 shader sources, both MLX dylibs and mlx.metallib.
+  Removing a shader or damaging the metallib in a disposable copy failed
+  validation. With the temporary source, cache and build home moved aside,
+  RGB training and evaluation passed and four episodes matched the CPU
+  reference. The first installation also opened twice via LaunchServices.
+- `tests/native.sh` passed again with the isolated DMG installation and
+  the same build paths unavailable. The installed app received an empty
+  search path and no adapter. Conversion ran separately in the checkout.
+  Python confirmed 23 episode scores in six native groups and another
+  four from the converter failure test in `tests/compat.sh`. A manual
+  recording, cancellation at update 80, restart and evaluation passed.
+  Stop to idle took 12.04 ms in the repeat and the UI heartbeat p95 was
+  13.79 ms. See [timings](PERFORMANCE.md#final-m1-validation).
 - The first Swift planner missed both evaluation goals despite small
   command errors. Matching bounded solver convergence restored the
   rounded values in 40 IK checks. Exploratory placement passed 7/8

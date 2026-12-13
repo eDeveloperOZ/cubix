@@ -38,10 +38,18 @@ for target in Collision Solver; do
         "$app/Contents/Resources/steel-metal_$target.bundle/Contents/Resources/Shaders"
 done
 diff -qr .build/Frameworks "$app/Contents/Frameworks"
-cd "$root/empty"
-"${steel[0]}/Tools/gpu_lock.sh" /usr/bin/env -i HOME="$HOME" PATH="$root/empty" \
-    CUBIX_STANDALONE_CHECK=1 CUBIX_SCENES="$root/scenes" CUBIX_AUTHOR_CHECK=1 \
-    "$app/Contents/MacOS/Cubix Studio" --run "$root/run"
-cd "$root/source"
-.venv/bin/python tests/check_native_artifacts.py "$root/run"
+# Steel can fall back to its compile-time source path. Make that path and
+# the freshly installed interpreter unavailable for the entire app run.
+run=$(mktemp -d "$root/run.XXXXXX")
+(
+    cd "$root/empty"
+    offline=$(mktemp -d "$root/offline.XXXXXX")
+    trap 'mv "$offline"/* "$root/"' EXIT
+    mv "$root/source" "$root/cache" "$root/home" "$offline/"
+    [[ ! -e "$root/source" && ! -e "$root/cache" && ! -e "$root/home" ]]
+    "$offline"/cache/cubix/steel-metal/*/Tools/gpu_lock.sh /usr/bin/env -i HOME="$HOME" PATH="$PWD" \
+        CUBIX_STANDALONE_CHECK=1 CUBIX_SCENES="$run/scenes" CUBIX_AUTHOR_CHECK=1 \
+        "$app/Contents/MacOS/Cubix Studio" --run "$run"
+)
+.venv/bin/python tests/check_native_artifacts.py "$run"
 echo "Clean build and installed Metal smoke passed: $snapshot"

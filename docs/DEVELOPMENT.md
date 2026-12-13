@@ -174,34 +174,49 @@ An empty cache needs network. A built application runs offline.
 
 ### Isolated build and hardware acceptance
 
-To exercise the last local commit independently, start at the repository
-root. This creates a separate directory without copying ignored files.
+On a clean Apple silicon Mac with Command Line Tools (tested with Swift
+6.4.2), Git and uv, run
+this from a local clone. Use a logged-in desktop session with network
+access for dependencies. The hardware check runs under Steel's shared lock.
 
 ```bash
-set -euo pipefail
-fresh=$(mktemp -d "/private/tmp/Cubix build.XXXXXX")
-git archive HEAD | tar -xf - -C "$fresh"
-(
-    cd "$fresh"
-    unset STEEL_METAL_PATH METAL_SIM_RENDERER_PATH
-    export CUBIX_CACHE="$PWD/cache" UV_CACHE_DIR="$PWD/uv-cache"
-    ./scripts/build-app.sh
-    ./scripts/build-runtime.sh
-    ./scripts/check-swift.sh
-)
+./tests/clean-build.sh
 ```
 
-Python package versions for the CPython 3.12 build are in
-[build-constraints.txt](../scripts/build-constraints.txt). The default
-SwiftPM cache is shared across builds. To verify a fresh dependency fetch,
-run these additional commands in the isolated copy.
+The script exports the committed Git tree to a new temporary directory.
+Supply a commit as the first argument to test a different snapshot. Changes
+outside that snapshot are excluded. It uses a fresh home, a system-only
+search path plus uv, a newly provisioned CPython 3.12 and independent
+Cubix, uv, compiler and SwiftPM dependency caches. It builds Studio, the
+headless CLI and the SDK, checks the Swift runtime and the IK vectors and
+creates a DMG from the source archive. The script reports its tree ID,
+build root and installation directory for inspection. It retains the
+temporary files. The host OS, Apple SDK, developer tools and GPU driver
+remain shared.
 
-```bash
-export CUBIX_CACHE="$PWD/cache"
-source scripts/metal.sh
-swift package --package-path "$CUBIX_CACHE"/steel-metal/*/Viewer --scratch-path "$PWD/resolve-viewer" --disable-dependency-cache --force-resolved-versions resolve
-swift package --package-path .build/SwiftMLX --scratch-path "$PWD/resolve-mlx" --disable-dependency-cache --force-resolved-versions resolve
-```
+The stock installation check verifies the SHA-256 of the two original
+MLX dylibs and the compiled kernel library from the macOS 14 wheel.
+[check_metal.sh](../tests/check_metal.sh) also hashes sorted listings of
+the relative paths and contents of all 35 Solver and 12 Collision Metal
+sources. Update the expected digests from the audited upstream files when
+changing a dependency. Local custom Steel revisions and distribution-signed
+binaries can differ from this stock engineering build. The clean build
+additionally compares the installed shader trees with the freshly fetched
+sources, and the installed frameworks with the CLI's copies. Steel can
+fall back to source paths compiled into its binaries. For the installed
+RGB train-and-replay check the script temporarily moves its own build
+tree, caches and build home out of those paths. Studio runs in an empty
+directory with an empty executable search path. After Studio exits the
+script restores the directories and uses Python to check the episodes.
+
+Compare Resources and Frameworks across builds with `diff -qr`. Expect
+build paths in the executable, including Steel source locations and C++
+diagnostics. Do not infer byte-identical executables or DMGs from matching
+resources. Compare the installed app with the bundle used for its own DMG.
+
+Python package versions are constrained by [build-constraints.txt](../scripts/build-constraints.txt).
+Swift Numerics is locked by [Bindings.resolved](../scripts/Bindings.resolved).
+SwiftPM stores external package caches under `$CUBIX_CACHE/swiftpm`.
 
 For the acceptance run use the original repository after both builds.
 Supply absolute paths. Use a v1 project with the same scene, default joint
