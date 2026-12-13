@@ -45,7 +45,36 @@ on the same physics timestep, joint order, training code and success rule.
 - Developers should be able to add a task, controller, model, sensor or evaluator separately.
   Make assumptions testable with small fixtures and compare a learned policy to a simple baseline.
 
-## Roadmap in dependency order
+## Roadmap
+
+These ten milestones describe the product. The five modes above describe
+what a user does in one project. Track measured results in [STATUS](STATUS.md).
+The SO-101 tabletop is a regression fixture. A new task, robot or sensor should
+reuse the same editor, project and evaluation flow.
+
+| Milestone | What a user should be able to verify |
+| --- | --- |
+| 1. Product Foundation | Create, save and reopen a project. Navigate all five modes without losing selection, scene history or models. |
+| 2. Scene Editor | Build from an empty floor. Place robots and props by pointing or entering values. Inspect contacts and undo mistakes. |
+| 3. Task Designer | Show a desired arrangement without changing Start. Set world or relative targets, tolerances, hold, optional order, rewards and reset ranges. Validate near misses. |
+| 4. Sensors | Mount and inspect sensors in Build. Pick observation channels in Task. Record the same timestamped channels through the viewer and headless runtime. |
+| 5. Demonstrations | Capture controller or manual episodes, review, trim, organize and export aligned data for LeRobot. |
+| 6. Training Studio | Train locally with MLX, monitor replicated Steel worlds, cancel safely and reopen a versioned checkpoint. |
+| 7. Evaluation | Run the same controller on original and edited starts. Compare success and reward against a baseline and inspect failed episodes. |
+| 8. Generalization | Freeze splits before training. Compare camera, joints-only and image controls across unseen placements and appearance changes. Publish denominators and failures. |
+| 9. Developer Ecosystem | Add an external model, controller, task, asset or sensor using documented interfaces and a small conformance test. |
+| 10. Public Launch | Install a versioned release on a clean Mac and reproduce the guide and demonstration with the shipped example. |
+
+**Developer preview → public beta.** Prove one repeatable path across
+these milestones first. An independent user should be able to define a
+goal, collect data, train, reopen, move a prop, run the saved policy and
+explain the result. Keep a second, different scene as a check against
+scenario-specific shortcuts. The first beta can describe working tools
+while research continues. Claims about visual generalization require held-out
+results. A manipulation demo needs actual grasp, lift and stable release
+after changing the arrangement.
+
+## Engineering priorities
 
 1. Manipulation. Extend ordered world poses to relative poses, contact tests and
    multiple stages per object. Test a bowl flip followed by stacking against near misses.
@@ -60,7 +89,7 @@ on the same physics timestep, joint order, training code and success rule.
    an explicit input/output contract and numerical parity tests. Check each model license.
    Evaluate [MLX-VLM](https://github.com/Neywa-Labs/mlx-vlm) and other MLX components for visual
    encoders and language conditioning. Validate robot action heads separately.
-5. Product. Extend the five Studio modes with a project browser, experiment history and replay.
+5. Product. Keep the project browser, history and replay consistent across the five modes.
    Add further simulation backends when a shared task actually exercises their differences.
 
 Use the scope of Isaac Sim and Isaac Lab as a reference for capabilities. Compare simulation
