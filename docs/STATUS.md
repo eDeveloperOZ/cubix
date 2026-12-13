@@ -28,6 +28,15 @@ With the SciPy adapter the tray passed 7/8 training trials and both evaluation
 layouts. The subsequent Swift planner matched 40 reference keyframe sets
 within 7.01e-8 rad. This alone does not establish contact parity.
 
+Final verification stopped before starting the standalone tray check.
+Another Studio window held Steel's lock for the full 900-second timeout.
+The final build includes the Swift IK planner, tutorial launcher and
+corrected time-major imitation sampling. Its Swift checks and image build
+passed. Do not attribute the earlier GPU results to those final changes.
+After the other session releases the lock, run `./tests/native.sh` with a
+saved scene and a copied v1 reference project, then compare the retrained
+policies using `tests/compare_training.py`.
+
 ## 2026-12-13 · Authored poses and live RGB
 
 Apple M1, pinned Steel 0b8ca0e. Run the three [authoring checks](STUDIO.md#integration-checks)
