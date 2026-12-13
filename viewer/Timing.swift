@@ -16,8 +16,10 @@ enum Timing {
             let row = samples[key]!
             let warm = row.count > 10 ? 5 : 0
             let values = row.dropFirst(warm).sorted()
-            func percentile(_ p: Double) -> Double { values[Int(ceil(Double(values.count)*p))-1] }
-            print("ms", key, values.count, percentile(0.5), percentile(0.95), values.reduce(0,+)/Double(values.count))
+            func percentile(_ p: Double) -> Double { values[Int(ceil(Double(values.count) * p)) - 1] }
+            print(
+                "ms", key, values.count, percentile(0.5), percentile(0.95),
+                values.reduce(0, +) / Double(values.count))
         }
         samples.removeAll()
     }

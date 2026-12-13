@@ -1,7 +1,7 @@
-import Foundation
 import Assets
-import Solver
+import Foundation
 import Scene
+import Solver
 import SteelViewer
 
 final class JointDriver: Controller {
@@ -13,17 +13,21 @@ final class JointDriver: Controller {
         guard !dofs.isEmpty, Set(dofs).count == dofs.count else { throw RuntimeError.invalid("joint list") }
         self.dofs = dofs
         coords = try dofs.map { dof in
-            guard let j = model.jointQdStart.indices.first(where: {
-                $0 + 1 < model.jointQdStart.count && Int(model.jointQdStart[$0]) == dof &&
-                    Int(model.jointQdStart[$0+1]) == dof+1
-            }) else { throw RuntimeError.invalid("scalar joint expected") }
+            guard
+                let j = model.jointQdStart.indices.first(where: {
+                    $0 + 1 < model.jointQdStart.count && Int(model.jointQdStart[$0]) == dof
+                        && Int(model.jointQdStart[$0 + 1]) == dof + 1
+                })
+            else { throw RuntimeError.invalid("scalar joint expected") }
             return Int(model.jointQStart[j])
         }
     }
 
     func prepare(for layout: ControlLayout) throws {
         try layout.validate(dofs: dofs, for: "Cubix worlds")
-        guard coords.allSatisfy({ $0 < layout.coordinatesPerWorld }) else { throw RuntimeError.invalid("coordinate") }
+        guard coords.allSatisfy({ $0 < layout.coordinatesPerWorld }) else {
+            throw RuntimeError.invalid("coordinate")
+        }
     }
 
     func control(_ time: ControlTime, state: ControlState, commands: ControlCommands) {
@@ -33,8 +37,9 @@ final class JointDriver: Controller {
     }
 
     func observe(_ session: SimulationSession) -> Batch {
-        let q = session.state.q, stride = q.count / session.worlds
-        return (0..<session.worlds).map { w in coords.map { q[w*stride+$0] } }
+        let q = session.state.q
+        let stride = q.count / session.worlds
+        return (0..<session.worlds).map { w in coords.map { q[w * stride + $0] } }
     }
 }
 
@@ -52,8 +57,8 @@ final class SteelEnvironment {
         let content = try SimulationContent.description(description, worlds: worlds) { model in
             let ids = try joints.map { name -> Int in
                 guard let id = model.dof(ofJoint: name),
-                      let joint = description.joints.first(where: { $0.name == name }),
-                      let axis = joint.dofs.first, axis.drive != nil, axis.lower < axis.upper
+                    let joint = description.joints.first(where: { $0.name == name }),
+                    let axis = joint.dofs.first, axis.drive != nil, axis.lower < axis.upper
                 else { throw RuntimeError.invalid("unknown or passive joint " + name) }
                 ranges.append(Float(axis.lower)...Float(axis.upper))
                 return id
@@ -73,9 +78,12 @@ final class SteelEnvironment {
     }
 
     func step(_ actions: Batch) throws -> Batch {
-        guard actions.count == session.worlds, actions.allSatisfy({ row in
-            row.count == limits.count && row.indices.allSatisfy { row[$0].isFinite && limits[$0].contains(row[$0]) }
-        }) else { throw RuntimeError.invalid("action shape or bounds") }
+        guard actions.count == session.worlds,
+            actions.allSatisfy({ row in
+                row.count == limits.count
+                    && row.indices.allSatisfy { row[$0].isFinite && limits[$0].contains(row[$0]) }
+            })
+        else { throw RuntimeError.invalid("action shape or bounds") }
         driver.targets = actions
         try session.step()
         return driver.observe(session)

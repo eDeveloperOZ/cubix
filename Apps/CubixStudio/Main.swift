@@ -6,21 +6,25 @@ import SteelViewer
 enum CubixStudio {
     @MainActor static func main() {
         // A child exiting early must surface as a write error.
-        signal(SIGPIPE,SIG_IGN)
+        signal(SIGPIPE, SIG_IGN)
         do {
-            guard let resources = Bundle.main.resourceURL else { throw ViewerError.load("Missing Studio resources") }
+            guard let resources = Bundle.main.resourceURL else {
+                throw ViewerError.load("Missing Studio resources")
+            }
             setenv("STEEL_METAL_RESOURCES", resources.path, 1)
             let fm = FileManager.default
             let tmp = fm.temporaryDirectory.appendingPathComponent("cubix-" + UUID().uuidString)
             try fm.createDirectory(at: tmp, withIntermediateDirectories: false)
             defer { try? fm.removeItem(at: tmp) }
             let data = resources.appendingPathComponent("tabletop")
-            for file in ["assets","base.xml","bowl.xml"] {
-                try fm.createSymbolicLink(at: tmp.appendingPathComponent(file), withDestinationURL: data.appendingPathComponent(file))
+            for file in ["assets", "base.xml", "bowl.xml"] {
+                try fm.createSymbolicLink(
+                    at: tmp.appendingPathComponent(file), withDestinationURL: data.appendingPathComponent(file))
             }
             let checkout = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
             let local = fm.fileExists(atPath: checkout.appendingPathComponent("cubix/studio.py").path)
-            let support = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let support = try fm.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             let base = local ? checkout : support.appendingPathComponent("Cubix")
             var run = base.appendingPathComponent("runs/studio")
             var args = CommandLine.arguments.dropFirst()
@@ -35,7 +39,9 @@ enum CubixStudio {
                 if args.first == "--wrist" { args = args.dropFirst() }
             }
             guard args.isEmpty else { throw ViewerError.load("Use Cubix Studio.command for legacy CLI options") }
-            var config = try JSONSerialization.jsonObject(with: Data(contentsOf: data.appendingPathComponent("studio.json"))) as! [String:Any]
+            var config =
+                try JSONSerialization.jsonObject(
+                    with: Data(contentsOf: data.appendingPathComponent("studio.json"))) as! [String: Any]
             config["scene"] = data.appendingPathComponent("scene.xml").path
             config["projects"] = run.appendingPathComponent("projects").path
             config["trained"] = fm.fileExists(atPath: run.appendingPathComponent("xy.safetensors").path)
@@ -55,14 +61,21 @@ enum CubixStudio {
         let menu = NSMenu()
         let app = NSMenu()
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = app
-        app.addItem(withTitle: "About Cubix Studio", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(withTitle: "Settings…", action: #selector(Preferences.show), keyEquivalent: ",").target = Preferences.shared
+        app.addItem(
+            withTitle: "About Cubix Studio", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            keyEquivalent: "")
+        app.addItem(withTitle: "Settings…", action: #selector(Preferences.show), keyEquivalent: ",").target =
+            Preferences.shared
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit Cubix Studio", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "q").target = window
+        app.addItem(
+            withTitle: "Quit Cubix Studio", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "q"
+        ).target = window
         let edit = NSMenu(title: "Edit")
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
-        for (name, key) in [("Cut","x"),("Copy","c"),("Paste","v"),("Select All","a")] {
-            edit.addItem(withTitle: name, action: NSSelectorFromString(key == "a" ? "selectAll:" : name.lowercased()+":"), keyEquivalent: key)
+        for (name, key) in [("Cut", "x"), ("Copy", "c"), ("Paste", "v"), ("Select All", "a")] {
+            edit.addItem(
+                withTitle: name, action: NSSelectorFromString(key == "a" ? "selectAll:" : name.lowercased() + ":"),
+                keyEquivalent: key)
         }
         NSApp.mainMenu = menu
         window.setFrameAutosaveName("Cubix Studio")
@@ -75,8 +88,8 @@ enum CubixStudio {
         let dialog = NSAlert()
         dialog.messageText = "Default parallel worlds"
         dialog.informativeText = "Applies when you next open Studio."
-        let picker = NSPopUpButton(frame: NSRect(x:0,y:0,width:150,height:26))
-        picker.addItems(withTitles: ["2","4","8","16"])
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 150, height: 26))
+        picker.addItems(withTitles: ["2", "4", "8", "16"])
         picker.selectItem(withTitle: String(World.defaultCount))
         dialog.accessoryView = picker
         dialog.addButton(withTitle: "Save")
@@ -90,6 +103,6 @@ enum CubixStudio {
 extension World {
     static var defaultCount: Int {
         let n = UserDefaults.standard.integer(forKey: "worlds")
-        return [2,4,8,16].contains(n) ? n : 4
+        return [2, 4, 8, 16].contains(n) ? n : 4
     }
 }
