@@ -600,6 +600,8 @@ struct WorkspaceView: View {
                                 Text(record.instruction)
                                 if record.method == "Trajectory" {
                                     Text("Fixed joint commands. Replay to measure success from this start.").foregroundStyle(Color.detail)
+                                } else if record.method == "Placement" {
+                                    Text("The planner uses the start positions to compute a new path with the saved release correction.").foregroundStyle(Color.detail)
                                 } else if record.method == "RGB" {
                                     Text("This policy responds to live camera images and joint angles.").foregroundStyle(Color.detail)
                                 }
@@ -619,15 +621,15 @@ struct WorkspaceView: View {
                                     Button("Create working copy…") { desk.save(asCopy: true) }.disabled(blocked)
                                 }
                                 Divider()
-                            } else if mode != .task && !(mode == .evaluate && w.policies.isEmpty) {
+                            } else if mode != .task && !(mode == .evaluate && w.policies.isEmpty)
+                                && !(mode == .demonstrate && w.task.objects?.isEmpty == true) {
                                 Text(w.task.instruction).font(.headline)
                                 Divider()
                             }
                             if desk.testingCurrentLayout {
-                                Button(w.selected == "Trajectory" ? "Play trajectory" : "Play policy", systemImage: "play.fill") {
+                                PlaybackButton(w.selected == "Trajectory" ? "Play trajectory" : "Play policy") {
                                     w.attempt { try w.run("Evaluate") }
-                                }.buttonStyle(.borderedProminent).controlSize(.large)
-                                    .foregroundStyle(Color.graphite).disabled(blocked)
+                                }.disabled(blocked)
                             } else if mode == .evaluate && w.policies.isEmpty {
                                 if desk.records.isEmpty {
                                     Text("Set a goal in Task and train a controller to run an evaluation.")
@@ -635,7 +637,16 @@ struct WorkspaceView: View {
                                     Text("Select a saved experiment on the left to test this layout or replay its original scene.")
                                 }
                             } else {
-                                WorldOptions(w: w).disabled(w.running && mode != .demonstrate)
+                                if mode == .demonstrate && w.task.objects?.isEmpty == true {
+                                    Text("Set a goal in Task before recording a new episode.")
+                                } else {
+                                    WorldOptions(w: w).disabled(w.running && mode != .demonstrate)
+                                }
+                                if mode == .demonstrate, !w.running, let root = desk.location {
+                                    EpisodeBrowser(root: root, versions: desk.index.versions,
+                                        current: w.task.objects?.isEmpty == true ? nil : w.experiment?.run, count: w.episodes)
+                                        .id(desk.documentID)
+                                }
                             }
                         } else {
                             Text("Drag a body to apply a spring force. Stop to restore the authored scene.")

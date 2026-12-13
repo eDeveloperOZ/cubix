@@ -62,5 +62,5 @@ shopt -s nullglob
 swiftc -target arm64-apple-macosx14.0 -swift-version 5 -package-name viewer -O -j 4 -D NATIVE -module-name CubixStudio -I "$products" \
     "${mlxFlags[@]}" viewer/*.swift Apps/CubixStudio/*.swift Sources/*/*.swift "${sources[@]}" \
     "${steelObjects[@]}" "${mlxObjects[@]}" -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-    -o "$app/MacOS/Cubix Studio"
+    -framework AVKit -o "$app/MacOS/Cubix Studio"
 echo "Built ${app%/Contents}"

@@ -194,8 +194,8 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             world.orbit?.apply(to: editor.stage.renderer)
         }
         if world.task.objects?.isEmpty == true && next != "Build" && next != "Task" {
-            guard next == "Evaluate" else {
-                throw ViewerError.load("Set a goal in Task before recording or training.")
+            guard next == "Evaluate" || next == "Demonstrate" else {
+                throw ViewerError.load("Set a goal in Task before training.")
             }
             // An empty draft has no experiment. History remains available independently.
             try world.preview(1)
@@ -204,8 +204,12 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             world.selected = ""
             world.episodes = 0
             refresh()
-            world.status = records.isEmpty
-                ? "No saved models yet. Define a goal in Task." : "Choose a saved model to evaluate."
+            if next == "Demonstrate" {
+                world.status = "Browse recordings or define a goal in Task."
+            } else {
+                world.status = records.isEmpty
+                    ? "No saved models yet. Define a goal in Task." : "Choose a saved model to evaluate."
+            }
             return
         }
         try world.change(next)
@@ -507,6 +511,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         if let command = ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] {
             window.setContentSize(NSSize(width: 1152, height: 720))
             switch command {
+            case "watchWindow", "compareWindow": exerciseReview(window, mode: command)
             case "typing": checkTyping(window)
             case "ui": exerciseUI(window)
             case "tour", "quick": exerciseMotion(command)

@@ -70,6 +70,15 @@ def main(operation, *paths):
         (root / "meta/cubix.json").write_text(json.dumps(result))
     elif operation == "convert":
         convert(Path(paths[0]))
+    elif operation == "episode":
+        # Older projects may have only a NumPy archive. Inspect it read-only.
+        with np.load(paths[0], allow_pickle=False) as d:
+            print(json.dumps({
+                "frames": len(d["action"]) if "action" in d else None,
+                "camera": str(d["camera"].item()) if "camera" in d else None,
+                "manual": bool(d["manual"].item()) if "manual" in d else None,
+                "passed": bool(d["success"].item()) if "success" in d else None,
+            }))
     elif operation == "import":
         import mlx.core as mx
 
