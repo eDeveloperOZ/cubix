@@ -72,6 +72,29 @@ Product branch based on 56210c4, native app 51a08c4. Apple M1, macOS
 - Next action is a product review. The second machine macOS 14 check is
   pending. The new workspace has not been packaged or published.
 
+## 2026-12-13 · SO-101 contact fidelity
+
+M1, macOS 27.2.1, pinned Steel 0b8ca0e. Run `./tests/contacts.sh --compare`
+for [the diagnostic and opt-in upgrade](CONTACTS.md). The free bowl moved
+42.55 mm under a side push, under 0.001 mm at rest and during entry.
+Bottom, palm and wrist tests passed. The regular grasp metric passed with
+67 bilateral frames. Existing projects retain embedded collision shapes.
+A 16-world stress replay with a moved bowl still had one transient overlap
+above 0.5 mm. Next, isolate the fast squeeze and inspect substep response.
+No changes to Studio controls or the solver.
+
+## 2026-12-13 · Headless sensors
+
+M1, macOS 27.2.1, Steel 0b8ca0e. Run
+`./tests/headless-sensors.sh runs/sensor-input/plan.json --audit` with
+the local [two-layout plan](HEADLESS_SENSORS.md). Six short Metal runs
+passed twice. All 366 images per run set matched the recorded grids.
+Reset restored poses, joints and clock. The red centroid moved 26.42 px
+between layouts. The external Swift scorer accepted both motion episodes
+and rejected four controls. No training, grasp or calibration claim.
+Studio and CLI builds, Swift checks, 61 Python tests and Ruff passed.
+Review the [sensor contract and limits](HEADLESS_SENSORS.md) before UI integration.
+
 ## 2026-12-13 · Native integration
 
 M1, macOS 27.2.1, Swift 6.4.2 CLT, Steel 0b8ca0e. Use

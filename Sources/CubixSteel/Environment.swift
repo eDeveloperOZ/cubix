@@ -49,12 +49,20 @@ final class SteelEnvironment {
     let session: SimulationSession
     let limits: [ClosedRange<Float>]
 
-    init(scene: URL, joints: [String], worlds: Int) throws {
+    convenience init(scene: URL, joints: [String], worlds: Int) throws {
         guard (1...64).contains(worlds) else { throw RuntimeError.invalid("world count") }
         let source = try SteelScene.load(from: scene)
         let (description, _) = try NewtonSceneConversion.description(of: source, lenient: false)
+        try self.init(description: description, joints: joints, worlds: worlds)
+    }
+
+    init(description: SceneDescription, joints: [String], worlds: Int,
+         configure: (inout SimulationContent, CompiledScene) throws -> Void = { _, _ in }) throws {
+        guard (1...64).contains(worlds) else { throw RuntimeError.invalid("world count") }
         var ranges = [ClosedRange<Float>]()
-        let content = try SimulationContent.description(description, worlds: worlds) { model in
+        var compiled: CompiledScene?
+        var content = try SimulationContent.description(description, worlds: worlds) { model in
+            compiled = model
             let ids = try joints.map { name -> Int in
                 guard let id = model.dof(ofJoint: name),
                     let joint = description.joints.first(where: { $0.name == name }),
@@ -65,7 +73,8 @@ final class SteelEnvironment {
             }
             return try JointDriver(ids, model)
         }
-        guard let active = content.controller as? JointDriver else { throw RuntimeError.invalid("controller") }
+        guard let compiled, let active = content.controller as? JointDriver else { throw RuntimeError.invalid("controller") }
+        try configure(&content, compiled)
         driver = active
         limits = ranges
         session = try SimulationSession(content: content, backend: .metal)
@@ -77,13 +86,17 @@ final class SteelEnvironment {
         return driver.observe(session)
     }
 
-    func step(_ actions: Batch) throws -> Batch {
+    func validate(_ actions: Batch) throws {
         guard actions.count == session.worlds,
             actions.allSatisfy({ row in
                 row.count == limits.count
                     && row.indices.allSatisfy { row[$0].isFinite && limits[$0].contains(row[$0]) }
             })
         else { throw RuntimeError.invalid("action shape or bounds") }
+    }
+
+    func step(_ actions: Batch) throws -> Batch {
+        try validate(actions)
         driver.targets = actions
         try session.step()
         return driver.observe(session)

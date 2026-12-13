@@ -32,3 +32,31 @@ public struct RGBGrid: ImageSensor {
         return features
     }
 }
+
+/// The complete policy input. Packed RGB8 and pooled HWC features have
+/// the same origin (top left) and refer to the same pre-action joint sample.
+public struct CameraObservation {
+    public let joints: [Float]
+    public let rgb: [UInt8]
+    public let features: [Float]
+
+    public init<S: ImageSensor>(joints: [Float], bgra: [UInt8], stride: Int, sensor: inout S) throws {
+        guard !joints.isEmpty, joints.allSatisfy(\.isFinite), stride >= 640 * 4,
+              bgra.count / stride == 360, bgra.count % stride == 0 else { throw RuntimeError.invalid("camera frame") }
+        self.joints = joints
+        features = try sensor.observe(bgra: bgra, stride: stride)
+        var bytes = [UInt8](repeating: 0, count: 640 * 360 * 3)
+        var output = 0
+        for y in 0..<360 {
+            var input = y * stride
+            for _ in 0..<640 {
+                bytes[output] = bgra[input + 2]
+                bytes[output + 1] = bgra[input + 1]
+                bytes[output + 2] = bgra[input]
+                input += 4
+                output += 3
+            }
+        }
+        rgb = bytes
+    }
+}
