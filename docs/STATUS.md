@@ -4,6 +4,28 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Build and Task authoring
+
+M1, macOS 27.2.1, pinned Steel 0b8ca0e. Separate Authoring Studio
+bundle and disposable runs. See [acceptance commands](DEVELOPMENT.md#authoring-acceptance)
+and [editing semantics](STUDIO.md#build-and-task-authoring).
+
+- `./tests/authoring.sh geometry cameras typing cameraUI` passed. The
+  SO-101 lens moved (−100, 40, 0) mm and turned 25°. Fixed lens error
+  was below 0.0001 mm. Wrist RGB stayed selected through an observer
+  change, training mode and reopening.
+- A native field edit and Return put the goal cube at (180, −46, 300)
+  mm with center Z 315 mm. Escape cleared selection. Start stayed at X
+  215 mm. Build and Goal rejected tabletop and bowl wall intersections.
+  The upright bowl accepted the cube at Z 305.2 mm and the inverted
+  bowl supported the authored target at 340.511 mm in the geometry check.
+- Swift checks and 61 pytest tests passed. The workspace regression and
+  standalone authoring check passed, with four reference scores verified.
+  The short trajectory search scored 0/1 on flip and stack. The RGB joint
+  check scored 1/1. The static editor checks do not test gripping or
+  dynamic stability. Review Build and Task alongside the separate
+  evaluation work before integrating.
+
 ## 2026-12-13 · Unified native workspace
 
 Product branch based on 56210c4, native app 51a08c4. Apple M1, macOS

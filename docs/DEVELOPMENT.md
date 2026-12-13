@@ -277,3 +277,23 @@ Save As, mismatch rejection, menu shortcuts and launch motion selection.
 Use `./tests/workspace.sh --screens` on a visible macOS 14.4+ desktop for
 window captures. This explicitly exercises both animation panels without
 writing the first-launch setting. Normal automated launches skip them.
+
+## Authoring acceptance
+
+To keep an existing app open, use a different bundle path. Run these
+commands with the product build environment and its isolated caches.
+
+```bash
+export CUBIX_APP_DIR="$PWD/.build/Authoring Studio.app"
+./scripts/build-app.sh
+./scripts/check-swift.sh
+./tests/authoring.sh geometry cameras
+./tests/authoring.sh typing prop goalUI cameraUI
+./tests/workspace.sh
+```
+
+The first authoring run checks static placement, the unchanged start
+scene, camera poses, recording and reopening. The second drives a field
+in the dedicated test window and captures that window on macOS 14.4 or
+newer. Outputs stay under a fresh `runs/authoring.*` folder. The script
+uses the shared GPU lock for each app launch and disables Python conversion.

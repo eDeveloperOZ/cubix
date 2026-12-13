@@ -12,7 +12,7 @@ Motion suppresses both the introduction and the shorter loading animation.
 
 - Start with the empty floor or choose **SO-101 template**. Use **+** in
   the hierarchy to add objects or robots. Select an item, edit its position
-  in metres, and apply changes before switching modes. The optional
+  in the units shown, and apply changes before switching modes. The optional
   **Tabletop demo** keeps its separate controller and example data.
 - Use ⌘1 through ⌘5 for Build, Task, Demonstrate, Train and Evaluate.
   Drag the panel dividers or toggle the panels with ⌘0 and ⌥⌘0.
@@ -56,7 +56,65 @@ The tabletop example still replaces its XY and wrist weights on retraining.
 
 [Migration coverage](MIGRATION.md) · [Native hardware checks](../tests/native.sh)
 
-## Original workflow
+## Build and Task authoring
+
+### Cameras and observations
+
+1. In Build, use **View → Orbit** to frame the scene, then choose
+   **Cameras → Add camera** in the left panel. Select a fixed camera to
+   edit its name, world position and aim point in millimetres, and vertical
+   field of view in degrees. Apply the edit and save the project. Move away
+   from the lens in Orbit to see the 16:9 view cone. Use **Look through
+   camera** to inspect its image. The SO-101 wrist camera follows the arm
+   during editing and uses displayed simulation poses during playback.
+2. In Task select **Observations → RGB**. Joints are always observed. Add
+   one camera or leave RGB off. **Default scene** uses the canonical frame.
+   To reproduce a custom angle, add a fixed camera in Build. The sensor is
+   saved with the task. A change of sensor creates another task identity.
+3. In Demonstrate check the observation label before recording. Changing
+   **View** changes the viewer independently of the recorded camera. Under
+   Train, **Train RGB policy** uses the same input and successful recordings
+   for that task. Changing the calibration of a fixed camera gives it a
+   fresh ID. A task that still refers to the earlier calibration marks it
+   as previous. Select the new camera in Task when ready to collect new data.
+   A rename alone keeps the original ID. Older tasks without the optional
+   observation field retain their identity and existing model checks.
+
+### Edit the desired state
+
+- Choose **Task → Scene goal**. **Start** shows the saved layout.
+  In **Goal**, click a movable object and then a surface to place it.
+  Click the selection again or use Escape to cancel. The hierarchy also
+  selects objects. Use the axis buttons to translate or rotate in increments.
+  **Exact transform** accepts world X/Y at the placement pivot, Z at the
+  lowest collision point, and rotations in degrees. Press Return or Apply.
+  A rotation preserves that bottom height. Change Z explicitly to lift an
+  object. Revert discards pending input.
+- Build and Goal share the prop controls. The template cube starts at
+  (215, −46, 300) mm. Entering 180 in X moves the pivot 35 mm in the
+  negative world X direction. The 30 mm cube center is at Z = 315 mm.
+  Changing Goal leaves the original cube at X = 215 mm.
+- Moving or rotating an object adds a target. Select the bowl, enter
+  180° on X, apply, then select the cube and click the exposed base.
+  Use the target list to remove targets or reorder their final arrivals.
+  A tie counts. The position tolerance is in millimetres. Rotation can be
+  unrestricted or constrained in degrees. All targets must hold together
+  for the final interval, measured in frames. Use **Joint reach** or the
+  optional **Pick & place example** for the earlier controllers.
+
+### Limits
+
+Placement checks compare the actual table panels, boxes, tray panels,
+bowl walls and base in their oriented poses. The bowl's cylindrical base
+uses a 64-sided outer prism with less than 0.042 mm radial excess.
+Separation checks allow 0.01 mm of numerical noise. Click placement takes
+the upper collision surface at the clicked world X/Y. A rejected edit
+keeps the last accepted transform. These are static checks for supported
+single-body props. They exclude the robot links, arbitrary mesh colliders,
+motion paths and stability under gravity. A valid pose does not establish
+that a controller can learn the manipulation.
+
+## Original workflow (Python reference)
 
 Start with `CUBIX_LEGACY=1 "./Cubix Studio.command"` in the checkout. The default window is a Steel scene
 editor. **Tabletop demo** opens a separate calibrated pick-and-place example. Switching
