@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 import numpy as np
+import shutil
 from .vision import pixels, HEIGHT, WIDTH
 
 KEY = "observation.images.wrist"
@@ -22,26 +23,37 @@ def attach(root, frames, info, rows, summary, camera="wrist"):
     high = np.zeros(3)
     sums = np.zeros(3)
     squares = np.zeros(3)
-    with av.open(str(path), mode="w") as out:
-        stream = out.add_stream("h264_videotoolbox", rate=fps)
-        stream.width = WIDTH
-        stream.height = HEIGHT
-        stream.pix_fmt = "yuv420p"
-        stream.bit_rate = 4_000_000
-        for i in range(n):
-            data = pixels(frames / f"{camera}-{i}.bgra")
-            rgb = data[:, :, :3][:, :, ::-1].reshape(-1, 3).astype(np.float32)
-            low = np.minimum(low, rgb.min(0))
-            high = np.maximum(high, rgb.max(0))
-            sums += rgb.sum(0, dtype=np.float64)
-            squares += np.square(rgb).sum(0, dtype=np.float64)
-            frame = av.VideoFrame.from_ndarray(data, format="bgra")
-            frame.pts = i
-            frame.time_base = Fraction(1, fps)
-            for packet in stream.encode(frame):
+    if frames.is_file():
+        # Native Studio already encoded this episode. Preserve its timestamps.
+        shutil.copyfile(frames, path)
+        with av.open(str(path)) as reader:
+            for image in reader.decode(video=0):
+                rgb = image.to_ndarray(format="rgb24").reshape(-1, 3).astype(np.float32)
+                low = np.minimum(low, rgb.min(0))
+                high = np.maximum(high, rgb.max(0))
+                sums += rgb.sum(0, dtype=np.float64)
+                squares += np.square(rgb).sum(0, dtype=np.float64)
+    else:
+        with av.open(str(path), mode="w") as out:
+            stream = out.add_stream("h264_videotoolbox", rate=fps)
+            stream.width = WIDTH
+            stream.height = HEIGHT
+            stream.pix_fmt = "yuv420p"
+            stream.bit_rate = 4_000_000
+            for i in range(n):
+                data = pixels(frames / f"{camera}-{i}.bgra")
+                rgb = data[:, :, :3][:, :, ::-1].reshape(-1, 3).astype(np.float32)
+                low = np.minimum(low, rgb.min(0))
+                high = np.maximum(high, rgb.max(0))
+                sums += rgb.sum(0, dtype=np.float64)
+                squares += np.square(rgb).sum(0, dtype=np.float64)
+                frame = av.VideoFrame.from_ndarray(data, format="bgra")
+                frame.pts = i
+                frame.time_base = Fraction(1, fps)
+                for packet in stream.encode(frame):
+                    out.mux(packet)
+            for packet in stream.encode():
                 out.mux(packet)
-        for packet in stream.encode():
-            out.mux(packet)
     with av.open(str(path)) as reader:
         times = [float(f.pts * f.time_base) for f in reader.decode(video=0)]
     if len(times) != n or not np.allclose(times, np.arange(n) / fps, rtol=0, atol=1e-5):

@@ -10,7 +10,11 @@ fi
 git -C "$source_dir" submodule update --init --depth 1 Source/Cmlx/mlx-c
 export MLX_ROOT="$PWD/.venv/lib/python3.12/site-packages/mlx"
 [[ -f "$MLX_ROOT/lib/mlx.metallib" ]] || { echo 'Missing mlx-metal. Run setup first.' >&2; exit 1; }
-if [[ -f .build/SwiftMLX/.build/release/Modules/MLX.swiftmodule && .build/SwiftMLX/.build/release/Modules/MLX.swiftmodule -nt scripts/Bindings.swift && .build/SwiftMLX/.build/release/Modules/MLX.swiftmodule -nt scripts/mlx.sh ]]; then return 0; fi
+[[ -d "$PWD/.venv/lib/python3.12/site-packages/mlx_metal-0.32.5.dist-info" ]] || {
+    echo "The native bridge needs mlx and mlx-metal 0.32.5" >&2; exit 1;
+}
+stamp=.build/SwiftMLX/bindings.stamp
+if [[ -f .build/SwiftMLX/.build/release/Modules/MLX.swiftmodule && "$stamp" -nt scripts/Bindings.swift && "$stamp" -nt scripts/mlx.sh ]]; then return 0; fi
 mkdir -p .build/SwiftMLX
 # Stage only the C bridge, without the shader sources. 0.32.5 added
 # optional global_scale to gather_qmm before sorted_indices.
@@ -24,3 +28,4 @@ sed -i '' '1711s/sorted_indices,/std::nullopt, sorted_indices,/' .build/SwiftMLX
 sed -i '' '642s/std::string(mask_mode)/-1, std::string(mask_mode)/' .build/SwiftMLX/Source/Cmlx/mlx-c/mlx/c/fast.cpp
 cp scripts/Bindings.swift .build/SwiftMLX/Package.swift
 swift build --build-system native -c release --package-path .build/SwiftMLX -j 4 --target MLX
+touch "$stamp"

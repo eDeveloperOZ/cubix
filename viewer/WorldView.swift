@@ -106,10 +106,14 @@ struct WorldView: View {
                 ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
             }
             Button("Train RGB policy") {
+                #if NATIVE
+                w.fitCamera()
+                #else
                 w.attempt {
                     _ = try w.request("rgbTrain", ["camera": w.cameraID])
                     w.selected = "RGB"
                 }
+                #endif
             }.disabled(w.running || w.episodes == 0)
             if w.running { Text("Round \(w.round) · \(w.worlds) worlds") }
         } else {

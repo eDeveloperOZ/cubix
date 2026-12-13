@@ -14,6 +14,9 @@ extension Bundle {
     }
 }
 
+#if NATIVE
+typealias BatchDriver = JointDriver
+#else
 final class BatchDriver: Controller {
     let dofs: [Int]
     let coords: [Int]
@@ -43,6 +46,8 @@ final class BatchDriver: Controller {
     }
 }
 
+#endif
+
 struct WorldReply: Decodable {
     var message: String?
     var targets: [[Float]]?
@@ -67,6 +72,12 @@ struct Goal: Codable {
 
 @MainActor
 final class World: ObservableObject {
+    #if NATIVE
+    var experiment: NativeExperiment?
+    private var job: Task<Void,Never>?
+    private var interactive = false
+    @Published var busy = false
+    #endif
     let editor: SceneEditor
     let library: SceneLibrary
     let catalog: EditorCatalog
@@ -137,6 +148,30 @@ final class World: ObservableObject {
 
     func request(_ op: String, _ payload: [String: Any] = [:]) throws -> WorldReply {
         guard let project else { throw ViewerError.load("Create a task from Build first") }
+        #if NATIVE
+        let reply: WorldReply
+        if op == "open" {
+            let saved = try Project(directory:project,names:joints.map { "\($0.robot)/\($0.name)" },
+                                    limits:joints.map { [$0.range.lowerBound,$0.range.upperBound] })
+            let session = NativeExperiment(saved,task:task,model:folder.appendingPathComponent("base.xml"),scratch:folder)
+            experiment = session
+            if let old = try saved.previous() { reply = try session.configure(old) }
+            else { reply = WorldReply(policies:[],episodes:0) }
+        } else {
+            guard let session = experiment else { throw ViewerError.load("Reopen Task") }
+            switch op {
+            case "configure": reply = try session.configure(task)
+            case "rgbTrain":
+                guard let camera = payload["camera"] as? String else { throw ViewerError.load("Missing camera") }
+                reply = try session.fit(camera:camera) { _ in }
+            case "rgbLoad","start":
+                reply = try session.start(operation,method:operation == "Evaluate" ? selected : method,
+                    round:round,initial:states.first ?? [],count:operation == "Train" ? worlds : 1,
+                    vary:varyEvaluation,manual:manual)
+            default: throw ViewerError.load("Unsupported operation "+op)
+            }
+        }
+        #else
         var message = payload
         message["op"] = "world." + op
         message["project"] = project.lastPathComponent
@@ -144,14 +179,64 @@ final class World: ObservableObject {
         let code = callback()
         let reply = try JSONDecoder().decode(WorldReply.self, from: Data(contentsOf: folder.appendingPathComponent("output.json")))
         guard code == 0 else { throw ViewerError.load(reply.message ?? "Project operation failed") }
+        #endif
+        accept(reply)
+        return reply
+    }
+
+    private func accept(_ reply: WorldReply) {
         if let items = reply.policies {
             policies = items
             if !items.contains(selected) { selected = items.last ?? "" }
         }
         if let count = reply.episodes { episodes = count }
         if let message = reply.message { status = message }
-        return reply
     }
+
+    #if NATIVE
+    func fitCamera() {
+        guard let experiment, !running else { return }
+        let camera = cameraID
+        background { progress in try experiment.fit(camera:camera,progress:progress) } then: { reply in
+            self.accept(reply)
+            self.selected = "RGB"
+            self.stop()
+        }
+    }
+
+    private func background(_ work: @escaping (@escaping (Int) throws -> Void) throws -> WorldReply,
+                            then next: @escaping (WorldReply) throws -> Void) {
+        running = true
+        busy = true
+        status = "Processing episode…"
+        job = Task.detached(priority:.userInitiated) { [weak self] in
+            do {
+                let result = try work { step in
+                    try Task.checkCancellation()
+                    if step.isMultiple(of:20) {
+                        Task { @MainActor [weak self] in
+                            if self?.busy == true { self?.status = "MLX Swift · \(step)/300 updates" }
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+                await MainActor.run {
+                    guard let self, !Task.isCancelled else { return }
+                    self.busy = false
+                    self.job = nil
+                    self.attempt { try next(result) }
+                }
+            } catch {
+                await MainActor.run {
+                    self?.busy = false
+                    self?.job = nil
+                    self?.stop()
+                    if !(error is CancellationError) { self?.issue = String(describing:error) }
+                }
+            }
+        }
+    }
+    #endif
 
     func begin() throws {
         if editor.preview != nil { try editor.togglePreview() }
@@ -191,8 +276,15 @@ final class World: ObservableObject {
     }
 
     func saveTask() throws {
+        #if NATIVE
+        if let objects = task.objects, !objects.allSatisfy({ goal in movable.contains { $0.id == goal.id } }) {
+            throw ViewerError.load("Choose movable objects")
+        }
+        _ = try request("configure")
+        #else
         let config = try JSONSerialization.jsonObject(with: JSONEncoder().encode(task))
         _ = try request("configure", ["task":config])
+        #endif
     }
 
     func change(_ next: String) throws {
@@ -233,7 +325,11 @@ final class World: ObservableObject {
             if let p = self.task.placement, shifts != nil {
                 sensor = try PlacementProbe(layout, p, compiled)
             }
+            #if NATIVE
+            return try JointDriver(self.joints.map(\.id),compiled)
+            #else
             return try BatchDriver(self.joints, compiled)
+            #endif
         }
         if let shifts { try sensor?.reset(&content, shifts: shifts) }
         if task.objects != nil {
@@ -266,12 +362,20 @@ final class World: ObservableObject {
 
     func observe() throws -> [[Float]] {
         guard let session, let driver else { throw ViewerError.load("No active world") }
+        #if NATIVE
+        return driver.observe(session)
+        #else
         let q = session.state.q
         let stride = q.count / n
         return (0..<n).map { i in driver.coords.map { q[i * stride + $0] } }
+        #endif
     }
 
     func stop() {
+        #if NATIVE
+        if let job { job.cancel(); status = "Stopping…"; return }
+        experiment?.recording = nil
+        #endif
         timer?.invalidate()
         timer = nil
         capture = nil
@@ -281,6 +385,9 @@ final class World: ObservableObject {
 
     func run(_ kind: String, timed: Bool = true) throws {
         stop()
+        #if NATIVE
+        interactive = timed
+        #endif
         visualRun = kind == "Evaluate" && selected == "RGB"
         operation = kind
         round = 0
@@ -336,11 +443,19 @@ final class World: ObservableObject {
                 trajectory = plan
             }
         }
+        #if NATIVE
+        if capture != nil && !visualRun, let experiment {
+            experiment.recording = try Recording(url:folder.appendingPathComponent(UUID().uuidString+".mp4"),fps:experiment.fps)
+        }
+        #endif
         running = true
     }
 
     func tick() throws {
         guard running, let driver, let stage else { return }
+        #if NATIVE
+        guard !busy, let experiment else { return }
+        #endif
         let began = Timing.now
         if let capture, let session {
             let poses = session.bodyPoses()
@@ -349,21 +464,39 @@ final class World: ObservableObject {
             let rgb = try capture.render()
             guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
             Timing.record("render", since: began)
+            #if NATIVE
+            let preprocessing = Timing.now
+            experiment.image = try experiment.sensor.observe(bgra:rgb.pixels,stride:rgb.bytesPerRow)
+            Timing.record("preprocess",since:preprocessing)
+            if !visualRun {
+                experiment.images.append(experiment.image)
+                try experiment.recording?.append(rgb.pixels,step:step)
+            }
+            #else
             let name = visualRun ? "live.bgra" : "\(feed)-\(step).bgra"
             try Data(rgb.pixels).write(to: folder.appendingPathComponent(name))
+            #endif
         }
         let decision = Timing.now
         let targets: [[Float]]
         if visualRun {
+            #if NATIVE
+            targets = try experiment.act(states[step])
+            #else
             guard let proposed = try request("rgbAct", ["q":states[step]]).targets else { throw ViewerError.load("Missing RGB action") }
             targets = proposed
+            #endif
         } else if manual && operation == "Demonstrate" {
             targets = [manualTargets.map(Float.init)]
         } else if !trajectory.isEmpty {
             targets = trajectory[step]
         } else {
+            #if NATIVE
+            targets = try experiment.act(states[step])
+            #else
             guard let proposed = try request("act", ["q":states[step]]).targets else { throw ViewerError.load("Policy returned no actions") }
             targets = proposed
+            #endif
         }
         guard targets.count == n, targets.allSatisfy({ $0.count == joints.count && $0.allSatisfy(\.isFinite) }) else {
             throw ViewerError.load("Invalid batch action")
@@ -384,11 +517,27 @@ final class World: ObservableObject {
         if step == task.horizon {
             if Timing.enabled { print(operation, n, visualRun, round); Timing.report() }
             let more = operation == "Train" && (method == "RL" || task.kind != .joints) && round < rounds
+            #if NATIVE
+            let states = self.states, actions = self.actions, samples = self.samples, camera = feed
+            if interactive {
+                background { progress in
+                    try experiment.finish(states:states,actions:actions,samples:samples,last:!more,camera:camera,progress:progress)
+                } then: { result in try self.complete(result,more:more) }
+                return
+            }
+            let report = try experiment.finish(states:states,actions:actions,samples:samples,last:!more,camera:camera) { _ in }
+            #else
             let report = try request("finish", ["camera":feed,"samples":samples,"q":states,"action":actions,"last": !more, "video":capture != nil])
+            #endif
+            try complete(report,more:more)
+        }
+    }
+
+    private func complete(_ report: WorldReply, more: Bool) throws {
+        accept(report)
             successes = report.success ?? 0
             if more { try startRound() }
             else { stop(); if operation == "Train" { selected = task.objects != nil ? "Trajectory" : task.placement == nil ? method : "Placement" } }
-        }
     }
 }
 

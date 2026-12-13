@@ -28,7 +28,9 @@ class Environment:
             os.environ["STEEL_METAL_RESOURCES"] = str(
                 Path(os.environ["STEEL_METAL_PATH"]) / "Viewer/.build/release"
             )
-        lib = c.CDLL(os.getenv("CUBIX_RUNTIME_LIB", root / ".build/libCubixSteel.dylib"))
+        lib = c.CDLL(
+            os.getenv("CUBIX_RUNTIME_LIB", root / ".build/libCubixSteel.dylib")
+        )
         lib.cubix_create.argtypes = [c.c_char_p, c.c_char_p, c.c_int32]
         lib.cubix_create.restype = c.c_void_p
         lib.cubix_step.argtypes = [c.c_void_p, c.c_void_p, c.c_void_p, c.c_int32]
