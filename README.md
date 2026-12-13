@@ -60,17 +60,18 @@ after cloning.
 1. **Build** starts on an empty floor. Add **Table**, **SO-101**, **Cube** and **Bowl**.
    Keep the default positions for a first run. Try **Play** and drag the cube by a face,
    then **Return to Edit**.
-2. **Task → Place inside** picks the cube and container by ID. Switch **Start / Goal**
-   to inspect the desired result. Adjust how much each object moves between trials.
-3. **Train** runs copies of your scene on Metal. MLX learns a two-axis release correction
-   from grasp and placement outcomes. The approach and grasp use inverse kinematics.
-   No demonstrations are required.
-4. **Evaluate → Placement → Play policy** runs the saved controller. Try a held-out layout
-   to change both positions. Use **Open → Training projects** to resume later.
+2. **Task → Scene goal** starts empty. Choose a movable object, edit its pose and
+   press **Add target**. Switch **Start / Goal** to compare. For example, flip the
+   bowl, add its target, then place the cube on the exposed base.
+3. **Train → Train on Metal** searches joint trajectories in parallel worlds.
+   **Evaluate → Trajectory → Play policy** shows the best attempt. A difficult
+   target may need demonstrations or a better controller.
+4. **Open → Training projects** restores your work. To try a calibrated transfer
+   instead, choose **Pick & place example**, train and evaluate **Placement**.
 
-For a joint-target experiment, select **Joint reach** instead. **Demonstrate** records
-scripted or manual episodes with optional RGB. Joint reach supports behavior cloning
-and a small reinforcement learning experiment. [Scene and task guide](docs/STUDIO.md)
+For a camera experiment, select **Joint reach** and record a successful demonstration
+with the **Wrist** view and RGB enabled. Select the same **Input** in **Train**, click
+**Train RGB policy**, then evaluate **RGB**. [Step-by-step guide](docs/STUDIO.md)
 
 ### Try the wrist-camera demo
 
@@ -88,7 +89,7 @@ episode from **Evaluate**.
 | Step | What you can do |
 | --- | --- |
 | Demonstrate | Record joint commands, object poses and contacts in parallel worlds |
-| Train | Learn a release correction, a transfer trajectory or joint feedback in MLX |
+| Train | Search trajectories or learn from joint data and a selected RGB camera in MLX |
 | Evaluate | Test new goals against scripted and hold baselines |
 | Inspect | Run the policy in the viewer, replay commands and check reset consistency |
 | Exchange | Read numeric LeRobotDataset v3 episodes and write episodes with optional RGB video |
@@ -98,9 +99,8 @@ scripted expert. The hold baseline reached none. [Experiment details](docs/STATU
 
 ## Where we're going
 
-The editor supports joint reaching and a first SO-101 placement task. Next we want
-to compare controllers across more layouts, add continuous visual feedback and
-support more sensors and MLX policies. [Read the decisions and roadmap](docs/DIRECTION.md).
+Next we want to test visual policies on unseen layouts, add relative object goals
+and support more sensors and MLX policies. [Read the decisions and roadmap](docs/DIRECTION.md).
 
 ## Bring your own idea
 

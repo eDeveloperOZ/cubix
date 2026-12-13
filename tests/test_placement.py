@@ -153,7 +153,8 @@ def test_motion_matches_reference():
     )
 
 
-def test_goal_checkpoint_tracks_instance_and_ranges(tmp_path):
+@pytest.fixture
+def placement_project(tmp_path):
     from uuid import uuid4
     from cubix.placement import JOINTS
     from cubix.worlds import Experiment
@@ -185,6 +186,26 @@ def test_goal_checkpoint_tracks_instance_and_ranges(tmp_path):
 
     config = dict(joints=JOINTS, bounds=[[-2, 2]] * 6)
     call("open", **config)
+    return experiment, call, configure, goal, config
+
+
+def test_live_rgb_scores_placement_without_script(placement_project, monkeypatch):
+    experiment, call, configure, goal, _ = placement_project
+    configure(goal)
+    monkeypatch.setattr("cubix.rgb_policy.load", lambda *_: ("scene", None))
+    assert call("rgbLoad")["camera"] == "scene"
+    samples = np.zeros((249, 1, 9))
+    samples[:, 0, [0, 1, 3, 4]] = [0.215, -0.046, 0.215, 0.075]
+    result = call(
+        "finish", q=np.zeros((249, 1, 6)), action=np.zeros((248, 1, 6)), samples=samples
+    )
+    assert result["success"] == 0
+    with np.load(experiment.run / "RGB-evaluation.npz") as data:
+        np.testing.assert_allclose(data["xy_mm"], [[215, -46, 215, 75]])
+
+
+def test_goal_checkpoint_tracks_instance_and_ranges(placement_project):
+    experiment, call, configure, goal, config = placement_project
     assert configure(goal)["policies"] == []
     assert experiment.placement.release_z == 0.066
     path = experiment.run

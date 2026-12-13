@@ -103,15 +103,13 @@ extension World {
         return Placement(arm: arm.id, object: cube.id, destination: bin.id)
     }
 
-    func setPlacement(_ p: Placement?) throws {
-        task.placement = p
-        task.horizon = p == nil ? 60 : 248
-        task.hold = p == nil ? 6 : 15
-        task.instruction = p == nil ? "Reach and hold the target joint angles" : "Lift the selected cube and release it inside the selected container"
-        try preview(1)
-    }
-
     func goalScene() throws -> EditorScene {
+        if let goals = task.objects {
+            let items = scene.entities.map { item in
+                goals.first { $0.id == item.id }?.apply(to: item) ?? item
+            }
+            return EditorScene(entities: items)
+        }
         var items = scene.entities
         guard let g = task.placement, let i = items.firstIndex(where: { $0.id == g.object }),
               let bin = scene.entity(g.destination) else { throw ViewerError.load("Choose a cube and a container") }
@@ -143,6 +141,7 @@ extension World {
         try editor.deleteSelection()
         try shot(editor.stage, "build")
         try begin()
+        try choose(.placement)
         try shot(stage, "task")
         guard task.placement != nil, let url = project else { throw ViewerError.load("Missing placement") }
         try preview(1, goal: true)

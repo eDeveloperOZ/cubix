@@ -412,6 +412,10 @@ public func cubixStudio(_ folder: UnsafePointer<CChar>, _ callback: @escaping @c
             } else {
                 let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
                 defer { world.stop(); world.editor.stopPreview() }
+                if let check = ProcessInfo.processInfo.environment["CUBIX_AUTHOR_CHECK"], ["1", "window"].contains(check) {
+                    try world.checkAuthoring(studio, window: check == "window")
+                    return
+                }
                 if let check = ProcessInfo.processInfo.environment["CUBIX_GOAL_CHECK"], ["1","tray"].contains(check) {
                     try world.checkPlacement()
                     return

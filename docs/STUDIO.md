@@ -21,14 +21,61 @@ use a shared folder across checkouts. Choose **Browse** for existing Steel scene
 Open the project snapshot to recover its task and weights. A separately saved copy of
 the geometry does not include training history.
 
-## Place a cube inside a container
+## Define a goal in the scene
+
+In **Build**, add a table, SO-101, bowl and cube. **Task → Scene goal** starts with no
+targets for a fresh scene with movable props. **Preview → Goal** shows a separate
+copy. It matches **Start** until you apply a target. A saved project restores its
+previous goal type. Select **Scene goal** to leave a preset.
+
+1. Under **Edit object**, choose the bowl, click **Flip 180°** and **Add target**.
+   This keeps the lowest point at the same height. You can also type a position
+   in millimetres and rotation in degrees. **Use start pose** resets the draft.
+2. Select the cube. Turn off **Match rotation** if any orientation is acceptable.
+   Choose **Place on surface…** and click the exposed base of the inverted bowl.
+   The click applies the target. Use **Apply target** to commit further edits.
+3. Adjust each tolerance, the duration and final hold, then **Save task**. Targets
+   refer to individual free, single-body objects by ID. Each gets one world pose.
+   The last entries into tolerance must follow list order (ties allowed). All
+   targets must stay satisfied together for the final hold. Remove and re-add a
+   target to move it to the end. Unlisted objects have no pose constraint.
+4. **Train → Train on Metal** samples smooth joint trajectories and scores the
+   simulated results. A successful manual demonstration can seed the search.
+   **Evaluate → Trajectory → Play policy** replays the best attempt from Start.
+
+The score checks poses. It cannot prove contact, a particular grasp or support
+by another object. Moving the bowl after authoring requires updating the cube
+target too. A goal preview only illustrates your request. The short regression
+run does **not** solve the flip and stack task.
+
+## Record and use a camera
+
+**View** switches between **Orbit** and mounted SO-101 wrist cameras. From Orbit
+in an idle single-world Task, Demonstrate or Evaluate view, frame the scene and
+press **Add camera**. Fixed views persist in the project's `cameras/views.json`.
+The free Orbit feed records the default scene framing. Pin a camera to reproduce
+a custom angle. Train keeps the parallel overview and has a separate **Input** picker.
+
+1. For a quick test select **Task → Joint reach** with the default angles and use
+   the reference controller. For a scene goal, use manual joint controls.
+2. In **Demonstrate**, select a view, enable **Record RGB from selected view**
+   and complete a successful episode. The camera is locked at recording start.
+3. In **Train**, choose the matching **Input** and press **Train RGB policy**.
+   MLX fits joint command increments from pooled RGB and current joint angles
+   using successful recordings for this task and camera. Retraining replaces
+   the task's single `RGB.safetensors` checkpoint.
+4. **Evaluate → RGB → Play policy** reads a fresh image before each command.
+   Change **View** to watch from another angle. The policy keeps its training
+   camera. Only one camera drives each model. Test new layouts separately.
+
+## Place a cube inside a container (optional preset)
 
 1. In Build, use **Add Object → Table**, **Add Robot → SO-101**, then add **Cube**
    and **Bowl** or **Tray**. Use one fixed arm and an unrotated, free 30 mm cube.
    Keep them and the upright container on the same level surface. New SO-101 instances
    use the demo's wrist mount and simplified contact pads. For older Steel scenes
    with the stock arm, replace the arm from the Cubix catalog to enable this task.
-2. **Task → Place inside** selects the object and destination by instance ID. The
+2. **Task → Pick & place example** selects the object and destination by instance ID. The
    instruction is a label. **Goal** shows the cube centered inside the selected
    container in a separate preview. **Start** returns to the authored layout.
    The goal follows the chosen container even when its position varies.
@@ -59,7 +106,7 @@ Each rollout lasts 248 frames. The project experiment folder stores per-round
 
 ## Joint reach
 
-**Task** snapshots the current document into `runs/studio/projects/<id>/` for either goal. Start with
+**Task** snapshots the current document into `runs/studio/projects/<id>/` for training. Start with
 the SO-101. Joint reach uses angular joints with bounded position actuators. Use a fixed
 base for the first test. An empty scene or passive model can be simulated in Build but
 needs an actuated robot to train. The instruction labels the dataset. Set the actual goal
@@ -69,7 +116,7 @@ actions, rewards and episode rules follows the
 [Isaac Lab task design](https://isaac-sim.github.io/IsaacLab/main/source/how-to/create_manager_rl_env.html).
 
 **Demonstrate** records a fixed-length episode of the reference controller or your manual
-joint targets. Enable **Record scene RGB** for a fixed external view. Use a longer horizon
+joint targets. Enable **Record RGB from selected view** to include video. Use a longer horizon
 for manual input. At completion the run saves numeric arrays for learning and a local
 LeRobot v3 folder with the instruction, joint angles, goals and commands. Failed episodes
 are retained for inspection. Stopping early discards the partial episode.
@@ -207,6 +254,15 @@ CUBIX_WORLD_CHECK="$SCENE" "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --
 CUBIX_VISION_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-vision
 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" python tests/check_vision.py runs/check-vision
 CUBIX_TRACK_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-pull
+```
+
+To test goal transitions with SwiftUI mounted, then verify separate Start and Goal
+poses, scoring, camera persistence, RGB training, live control and video timing, run
+
+```bash
+CUBIX_AUTHOR_CHECK=window "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-transitions
+CUBIX_AUTHOR_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-authoring
+"$STEEL_METAL_PATH/Tools/gpu_lock.sh" python tests/check_authoring.py runs/check-authoring
 ```
 
 For a self-contained placement check, run either command below. Each builds a scene,

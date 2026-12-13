@@ -14,9 +14,9 @@ final class Wrist {
     private let compiled: CompiledScene
     let fov: Float
 
-    init(scene: URL, compiled: CompiledScene) throws {
+    init(scene: URL, compiled: CompiledScene, mount override: Int? = nil) throws {
         let xml = try XMLDocument(contentsOf: scene, options: [.nodeLoadExternalEntitiesNever])
-        guard let body = compiled.body(named: "wrist_camera"),
+        guard let body = override ?? compiled.body(named: "wrist_camera"),
               let camera = try xml.nodes(forXPath: "//body[@name='wrist_camera']/camera[@name='wrist_rgb']").first as? XMLElement
         else { throw ViewerError.load("Missing wrist_rgb") }
         func values(_ key: String) -> [Float] {
@@ -33,7 +33,10 @@ final class Wrist {
     }
 
     func apply(_ stage: ViewerStage, session: SimulationSession) throws {
-        let poses = session.bodyPoses()
+        try apply(stage, poses: session.bodyPoses())
+    }
+
+    func apply(_ stage: ViewerStage, poses: [Transform]) throws {
         guard poses.indices.contains(mount) else { throw ViewerError.rendering("Missing camera pose") }
         let pose = compiled.descriptionFramePose(poses[mount], steelBody: mount) * lens
         let eye = pose.position + stage.player.renderScene.worldOffsets[0]

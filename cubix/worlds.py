@@ -6,6 +6,7 @@ import uuid
 import numpy as np
 
 from .workspace import mlx
+from . import objectives, rgb_policy
 
 STEP = 0.05
 METHODS = ("Imitation", "RL")
@@ -80,6 +81,26 @@ class Experiment:
             return self.configure(m["task"])
         if self.task is None:
             raise ValueError("Configure the task first")
+        if op == "rgbTrain":
+            fit = rgb_policy.fit(self.run, m["camera"])
+            return dict(
+                message=f"RGB · {fit['frames']} frames · training MSE {fit['mse']:.3g}",
+                **self.summary(),
+            )
+        if op == "rgbLoad":
+            camera, self.predict = rgb_policy.load(self.run, self.bounds)
+            if self.placement:
+                self.placement.reset_for_rgb()
+            self.kind, self.method = "Evaluate", "RGB"
+            self.goals = self.target[None, :]
+            return dict(
+                camera=camera, message="RGB policy · live camera and joint angles"
+            )
+        if op == "rgbAct":
+            image = rgb_policy.frame(self.tmp / "live.bgra")
+            return dict(
+                targets=self.predict(image, np.asarray(m["q"], dtype="f")).tolist()
+            )
         if op == "start":
             return self.start(m)
         if op == "act":
@@ -95,28 +116,49 @@ class Experiment:
             from .placement import Placement
 
             placement = Placement(self.project, task, self.joints, self.model)
+        if "objects" in task:
+            if placement:
+                raise ValueError("Choose a single goal type")
+            objectives.validate(self.project, task["objects"])
         self.placement = placement
         self.target = target
         self.task = task
         doc = dict(scene=self.scene, task=task, joints=self.joints, version=1)
         self.run = self.project / "experiments" / digest(doc)
         self.run.mkdir(parents=True, exist_ok=True)
+        self.trajectory = (
+            objectives.Trajectory(task, self.bounds, self.run)
+            if task.get("objects")
+            else None
+        )
         for p in (self.taskfile, self.run / "task.json"):
             p.write_text(json.dumps(doc, indent=2) + "\n")
         return dict(task=task, message="Task saved with the scene", **self.summary())
 
     def summary(self):
+        methods = (
+            ("Trajectory",)
+            if self.trajectory
+            else ("Placement",)
+            if self.placement
+            else METHODS
+        )
         return dict(
             episodes=len(list(self.run.glob("demo-*.npz"))),
             policies=[
                 method
-                for method in (("Placement",) if self.placement else METHODS)
+                for method in (*methods, "RGB")
                 if (self.run / f"{method}.safetensors").is_file()
             ],
         )
 
     def start(self, m):
         self.kind = m["kind"]
+        if self.trajectory:
+            self.manual = m["manual"]
+            self.goals = np.zeros((m["worlds"], len(self.target)))
+            self.method = "Trajectory"
+            return self.trajectory.start(m)
         if self.placement:
             self.manual = m.get("manual", False)
             self.goals = np.zeros((m["worlds"], len(self.target)))
@@ -195,19 +237,36 @@ class Experiment:
         ):
             raise ValueError("Incomplete episode")
         data = dict(q=states, action=actions)
-        if self.placement:
+        position = None
+        names = ["object", "destination"]
+        if self.trajectory:
+            goals = self.task["objects"]
+            samples = np.asarray(m["samples"], dtype="f")
+            if (
+                samples.shape != (*states.shape[:2], 6 * len(goals))
+                or not np.isfinite(samples).all()
+            ):
+                raise ValueError("Invalid object observations")
+            samples = samples.reshape(*states.shape[:2], len(goals), 6)
+            ok, reward = objectives.score(samples, goals, self.task["hold"])
+            position = samples[:, :, :, :3]
+            names = [g["id"] for g in goals]
+            data.update(samples=samples, success=ok, reward=reward)
+        elif self.placement:
             ok = self.placement.finish(m, data, self.run, self.task["hold"])
         else:
             ok, reward = score(states, self.goals, self.task)
             data.update(goal=self.goals, success=ok, reward=reward)
         label = self.kind
+        if self.placement:
+            position = data["samples"][:, :, :6].reshape(len(states), -1, 2, 3)
         if self.kind == "Demonstrate":
             from .recording import export
 
             uid = uuid.uuid4().hex
             fps = (
                 30
-                if self.placement
+                if position is not None
                 else json.loads((self.project / "scene.json").read_text())["fps"]
             )
             spec = dict(
@@ -215,24 +274,42 @@ class Experiment:
                 instruction=self.task["instruction"],
                 fps=fps,
                 robot_type="steel_editor",
-                objects=["object", "destination"],
+                objects=names,
             )
+            camera = rgb_policy.camera_id(m.get("camera", "scene"))
+            if m.get("video"):
+                data.update(
+                    camera=camera,
+                    rgb=np.stack(
+                        [
+                            rgb_policy.frame(self.tmp / f"{camera}-{i}.bgra")
+                            for i in range(len(actions))
+                        ]
+                    ),
+                )
             export(
                 self.run / "datasets" / uid,
                 spec,
                 states,
                 actions,
-                data["samples"][:, :, :6].reshape(len(states), -1, 2, 3)
-                if self.placement
-                else None,
+                position,
                 ok,
-                goal=None if self.placement else self.goals,
+                goal=self.goals if position is None else None,
+                camera=camera,
                 video=self.tmp if m.get("video") else None,
             )
             np.savez_compressed(
                 self.run / f"demo-{uid}.npz", **data, manual=self.manual
             )
             label = "Episode saved"
+        elif self.method == "RGB":
+            label = "Live RGB evaluation"
+            np.savez_compressed(self.run / "RGB-evaluation.npz", **data)
+        elif self.trajectory:
+            if self.kind == "Train":
+                self.trajectory.finish(reward, m["last"])
+            label = f"Trajectory {self.kind} · reward {reward.mean():.2f}"
+            np.savez_compressed(self.run / f"Trajectory-{self.kind}.npz", **data)
         elif self.placement:
             if self.kind == "Evaluate":
                 np.savez_compressed(self.run / "Placement-evaluation.npz", **data)

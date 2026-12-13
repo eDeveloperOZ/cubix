@@ -14,7 +14,8 @@ replace any one component without rebuilding the rest of the workflow.
 | Train | Select a model and seed, then train locally using MLX | Checkpoint and reproducible configuration |
 | Evaluate | Compare against baselines and replay a failure | Per-episode metrics and a viewer trace |
 
-[Studio](STUDIO.md) starts with the Steel editor and templates for joint reach and placement.
+[Studio](STUDIO.md) starts with the Steel editor and user-authored object poses.
+Joint reach and calibrated placement remain explicit alternatives.
 The tabletop demo and editor share the calibrated SO-101 geometry and grasp planner.
 The table describes the broader design target. Keep the native UI and headless runs
 on the same physics timestep, joint order, training code and success rule.
@@ -29,6 +30,8 @@ on the same physics timestep, joint order, training code and success rule.
 - Save a portable scene snapshot before learning. Keep the exact scene, joint order and
   measurable task tied to policies. A natural language instruction describes the task.
   Explicit metrics define success. Evaluate controllers on fresh instances of the same scene.
+- Preserve Start when editing a goal. Bind targets and camera feeds to instance IDs.
+  Keep the observer view independent of the sensor stream during recording and evaluation.
 - Reuse existing tools through small adapters. Prefer portable scene folders and synchronized
   LeRobot data. Require explicit units, embodiment mapping and time alignment before training
   on an external episode.
@@ -37,13 +40,12 @@ on the same physics timestep, joint order, training code and success rule.
 
 ## Roadmap in dependency order
 
-1. Manipulation. The first editor goal binds the arm, object and destination by ID.
-   Keep the goal relative to the destination and independent of color. Separate reset
-   ranges from the immutable start and keep a dedicated evaluation stream. Next,
-   benchmark placement against the uncorrected script across layouts and containers,
-   then extend the grasp planner to rotated instances and additional geometries.
-2. Sensors. Move from one calibrated wrist observation to continuous visual tracking. Add depth,
-   force and tactile observations, data export and randomized lighting and materials.
+1. Manipulation. Extend ordered world poses to relative poses, contact tests and
+   multiple stages per object. Test a bowl flip followed by stacking against near misses.
+   Benchmark the calibrated placement preset across reset ranges with separate evaluation seeds.
+2. Sensors. Compare live single-camera imitation against joints alone on unseen layouts.
+   Add synchronized views, depth, force and tactile observations, data export and
+   randomized lighting and materials.
 3. Learning. Extend the joint-feedback RL baseline to per-world resets and independent
    termination and truncation. Compare against imitation on held-out goals. Add ACT in MLX
    with action chunks and temporal ensembling, then evaluate a VLA with an explicit action head.

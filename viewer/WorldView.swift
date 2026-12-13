@@ -25,20 +25,22 @@ struct WorldView: View {
 
     @ViewBuilder private var options: some View {
         if w.mode == "Task" {
-            Picker("Goal", selection: Binding(get: { w.task.placement != nil }, set: { enabled in
-                w.attempt { try w.setPlacement(enabled ? w.defaultPlacement : nil) }
+            Picker("Goal", selection: Binding(get: { w.task.kind }, set: { kind in
+                w.attempt { try w.choose(kind) }
             })) {
-                Text("Joint reach").tag(false)
-                Text("Place inside").tag(true).disabled(w.defaultPlacement == nil)
-            }.pickerStyle(.segmented)
-            if w.defaultPlacement == nil {
-                Text("For Place inside, add a fixed Cubix SO-101, a movable 30 mm cube and a bowl or tray in Build.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Scene goal").tag(GoalKind.objects).disabled(w.movable.isEmpty)
+                Text("Joint reach").tag(GoalKind.joints)
+                if w.defaultPlacement != nil { Text("Pick & place example").tag(GoalKind.placement) }
             }
             TextField("Instruction", text: $w.task.instruction, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...4)
-            if let placement = Binding($w.task.placement) {
-                PlacementOptions(w: w, goal: placement)
+            if w.task.objects != nil {
+                ObjectOptions(w: w)
+            } else if let placement = w.task.placement {
+                // A departing SwiftUI subtree may read again after a mode change.
+                PlacementOptions(w: w, goal: Binding(get: { w.task.placement ?? placement }, set: { value in
+                    if w.task.placement != nil { w.task.placement = value }
+                }))
             } else {
                 Text("Describe the goal for people. The targets below determine success.")
                     .foregroundStyle(.secondary)
@@ -55,7 +57,7 @@ struct WorldView: View {
             Picker("Controller", selection: $w.manual) {
                 Text("Script").tag(false)
                 Text("Manual").tag(true)
-            }.pickerStyle(.segmented).disabled(w.running)
+            }.pickerStyle(.segmented).disabled(w.running || w.task.objects != nil)
             if w.manual {
                 Text("Adjust position commands before or during recording.")
                 angles($w.manualTargets)
@@ -64,13 +66,18 @@ struct WorldView: View {
             } else {
                 Text("The reference controller moves toward the goal from the current joint angles.")
             }
-            Text(w.task.placement == nil ? "\(w.episodes) recorded · successful episodes join imitation training." :
-                 "\(w.episodes) recorded · reward training runs independently of recordings.")
-            Toggle("Record scene RGB", isOn: $w.recordRGB).disabled(w.running)
+            Text("\(w.episodes) recorded · successful RGB episodes can train a visual policy.")
+            Toggle("Record RGB from selected view", isOn: $w.recordRGB).disabled(w.running)
+            if w.recordRGB {
+                Text("Orbit records the default scene camera. Save a custom angle with Add camera. The input stays locked during recording.").font(.caption)
+            }
             launch("Record episode")
         } else if w.mode == "Train" {
             Text("Local training").font(.title2.bold())
-            if w.task.placement == nil {
+            if w.task.objects != nil {
+                Text("Search joint trajectories").font(.headline)
+                Text("Score each rollout against your ordered object poses. Successful demonstrations can seed the search.")
+            } else if w.task.placement == nil {
                 Picker("Method", selection: $w.method) {
                     Text("Behavior cloning").tag("Imitation")
                     Text("RL · REINFORCE").tag("RL")
@@ -82,7 +89,7 @@ struct WorldView: View {
             Picker("Parallel worlds", selection: $w.worlds) {
                 ForEach([2, 4, 8, 16], id: \.self) { Text("\($0)").tag($0) }
             }.onChange(of: w.worlds) { _, count in w.attempt { try w.preview(count) } }
-            if w.task.placement != nil {
+            if w.task.kind != .joints {
                 Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
             } else if w.method == "RL" {
                 Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
@@ -91,6 +98,19 @@ struct WorldView: View {
                 Text("Fit an MLX network to the live scripted batch and successful recorded episodes. Worlds vary the distance to the target.")
             }
             launch("Train on Metal")
+            Divider()
+            Text("RGB imitation").font(.headline)
+            Text("Train from successful recordings. The policy reads a live frame and joint angles before every action.").font(.caption)
+            Picker("Input", selection: $w.cameraID) {
+                Text("Default scene").tag("scene")
+                ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
+            }
+            Button("Train RGB policy") {
+                w.attempt {
+                    _ = try w.request("rgbTrain", ["camera": w.cameraID])
+                    w.selected = "RGB"
+                }
+            }.disabled(w.running || w.episodes == 0)
             if w.running { Text("Round \(w.round) · \(w.worlds) worlds") }
         } else {
             Text("Evaluate").font(.title2.bold())
@@ -100,11 +120,11 @@ struct WorldView: View {
                 Picker("Policy", selection: $w.selected) {
                     ForEach(w.policies, id: \.self) { Text($0).tag($0) }
                 }
-                if w.task.placement != nil {
+                if w.task.placement != nil && w.selected != "RGB" {
                     Toggle("Use a held-out layout", isOn: $w.varyEvaluation)
                     Text("Run from the saved start or a repeatable sample within the task ranges. The arm plans once at reset.")
                 } else {
-                    Text("A fresh simulation of the saved scene. Pull a body to test the controller's response.")
+                    Text("A fresh simulation of the saved start. Success is measured against the task.")
                 }
                 launch("▶  Play policy")
             }
@@ -146,7 +166,9 @@ struct WorldView: View {
                     EditorView(editor: w.editor, catalog: w.catalog, library: w.library)
                 } else if let stage = w.stage {
                     HStack(spacing: 0) {
-                        ViewerCanvas(stage: stage).id(ObjectIdentifier(stage))
+                        ViewerCanvas(stage: stage, onClick: w.pickingTarget == nil ? nil : { ray in
+                            w.attempt { try w.placeTarget(at: ray) }
+                        }).id(ObjectIdentifier(stage))
                         Divider()
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
@@ -165,6 +187,8 @@ struct WorldView: View {
                 }
                 Divider()
                 HStack {
+                    if w.mode == "Build" { BuildCamera(editor: w.editor, arm: w.library.arm) }
+                    else { CameraMenu(w: w) }
                     Text(w.status).lineLimit(2)
                     Spacer()
                     Button("Projects in Finder") { NSWorkspace.shared.open(w.project ?? w.projects) }
@@ -217,6 +241,111 @@ private struct PlacementOptions: View {
         }
         .onChange(of: [goal.object, goal.destination]) { _, _ in
             if w.showingGoal { w.attempt { try w.preview(1, goal: true) } }
+        }
+    }
+}
+
+@MainActor
+private struct ObjectOptions: View {
+    @ObservedObject var w: World
+    @ViewState private var selection: UUID?
+
+    var body: some View {
+        let goals = w.task.objects ?? []
+        let current = selection ?? w.movable.first?.id
+        Picker("Preview", selection: Binding(get: { w.showingGoal }, set: { show in
+            w.attempt { try w.preview(1, goal: show) }
+        })) {
+            Text("Start").tag(false)
+            Text("Goal").tag(true)
+        }.pickerStyle(.segmented)
+        Text("Apply targets in order. All objects must hold their final poses together. Unlisted objects can move freely.")
+            .font(.caption).foregroundStyle(.secondary)
+        ForEach(Array(goals.enumerated()), id: \.element.id) { i, goal in
+            HStack {
+                Button("\(i+1) · " + (w.scene.entity(goal.id)?.name ?? "Missing")) { selection = goal.id }
+                Spacer()
+                Button("Remove") { w.attempt { try w.setObject(goal, remove: true) } }
+            }
+        }
+        Divider()
+        Picker("Edit object", selection: Binding(get: { current }, set: { selection = $0 })) {
+            ForEach(w.movable) { Text($0.name).tag(Optional($0.id)) }
+        }
+        if let current, let item = w.scene.entity(current) {
+            let existing = goals.first { $0.id == current }
+            PoseFields(w: w, item: item, existing: existing).id(current.uuidString + String(existing != nil))
+        }
+        Divider()
+        Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
+        Stepper("Hold  \(w.task.hold) final frames", value: $w.task.hold, in: 1...30)
+        Button("Save task") { w.attempt { try w.saveTask() } }.disabled(goals.isEmpty)
+    }
+}
+
+@MainActor
+private struct PoseFields: View {
+    @ObservedObject var w: World
+    let item: SceneEntity
+    let existing: ObjectGoal?
+    @ViewState private var draft: ObjectGoal
+
+    init(w: World, item: SceneEntity, existing: ObjectGoal?) {
+        self.w = w
+        self.item = item
+        self.existing = existing
+        _draft = ViewState(initialValue: existing ?? ObjectGoal(item))
+    }
+
+    private func fields(_ title: String, _ vector: Binding<SIMD3<Double>>, _ scale: Double) -> some View {
+        VStack(alignment: .leading) {
+            Text(title).font(.caption)
+            HStack {
+                ForEach(0..<3) { i in
+                    Text(["X","Y","Z"][i]).font(.caption)
+                    TextField("0", value: Binding(get: { vector.wrappedValue[i] * scale },
+                        set: { vector.wrappedValue[i] = $0 / scale }),
+                        format: .number.precision(.fractionLength(0...3))).textFieldStyle(.roundedBorder)
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        fields("World position · mm", $draft.position, 1000)
+        fields("Rotation · degrees", $draft.rotation, 1)
+        HStack {
+            Button("Flip 180°") {
+                let bottom = draft.position.z + draft.apply(to: item).bottomOffset
+                draft.rotation.x += draft.rotation.x >= 0 ? -180 : 180
+                draft.position.z = max(0,bottom - draft.apply(to: item).bottomOffset)
+            }
+            Button(w.pickingTarget == nil ? "Place on surface…" : "Cancel placement") {
+                if w.pickingTarget != nil { w.pickingTarget = nil }
+                else {
+                    w.attempt {
+                        try w.preview(1, goal: true)
+                        w.pickingTarget = draft
+                        w.status = "Click a surface to apply this target. The start pose stays unchanged."
+                    }
+                }
+            }
+        }
+        .onChange(of: existing) { _, value in if let value { draft = value } }
+        .onDisappear { if w.pickingTarget?.id == item.id { w.pickingTarget = nil } }
+        Stepper("Position ±\(draft.millimeters) mm", value: $draft.millimeters, in: 1...200)
+        Toggle("Match rotation", isOn: $draft.matchRotation)
+        if draft.matchRotation {
+            Stepper("Rotation ±\(draft.degrees)°", value: $draft.degrees, in: 1...180)
+        }
+        HStack {
+            Button(existing == nil ? "Add target" : "Apply target") {
+                w.attempt { try w.setObject(draft) }
+            }.buttonStyle(.borderedProminent)
+            Button("Use start pose") { draft = ObjectGoal(item) }
+        }
+        if let existing, draft != existing {
+            Text("Apply your edits before leaving this object.").font(.caption).foregroundStyle(.orange)
         }
     }
 }

@@ -4,6 +4,23 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Authored poses and live RGB
+
+Apple M1, pinned Steel 0b8ca0e. Run the three [authoring checks](STUDIO.md#integration-checks)
+in fresh folders. The window check completed six goal changes including placement to
+Joint reach. The second check authored an inverted bowl and cube on its base, checked
+Start, restored both targets and a fixed camera, and correctly rejected an unsolved
+trajectory (2 worlds × 2 rounds × 30 frames, 0/1 on replay).
+
+A separate Joint reach experiment used 60 aligned SO-101 wrist frames from one successful
+episode. Live RGB plus joints passed 1/1 on the same layout with a viewport switch in each
+of two runs. Replacing the first image with the last at fixed joint inputs produced
+maximum command changes of 0.05079 and 0.05204 rad over recorded states. This checks
+image sensitivity. Generalization remains unverified. The existing editor check also
+passed imitation and RL evaluation (1/1 each). 56 Python tests and Ruff passed.
+The placement preset's RGB scoring reset has a synthetic regression test. The live
+wrist success above is for Joint reach only.
+
 ## 2026-12-13 · SO-101 joint reach
 
 Apple M1, Python 3.12, MLX 0.32.5, Steel Metal based on upstream b667f07 with the local
@@ -87,7 +104,6 @@ closed automatically. 51 Python tests and Ruff passed.
 
 ## Next experiment
 
-Benchmark the uncorrected and trained controllers on identical unseen seeds across
-both containers. Measure failed grasps separately from bounces and rim contacts.
-Expand the supported object poses before starting new policy families. Keep visual
-tracking separate from the pose-based results above.
+Test pose scoring against actual support and near misses, then collect a successful
+manipulation demonstration. Compare RGB plus joints to joints alone with a held-out
+layout and a shuffled-image control. Keep the scripted placement benchmark separate.

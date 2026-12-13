@@ -51,6 +51,7 @@ struct WorldReply: Decodable {
     var task: Goal?
     var policies: [String]?
     var episodes: Int?
+    var camera: String?
     var success: Int?
 }
 
@@ -61,6 +62,7 @@ struct Goal: Codable {
     var horizon: Int
     var hold: Int
     var placement: Placement?
+    var objects: [ObjectGoal]?
 }
 
 @MainActor
@@ -93,13 +95,23 @@ final class World: ObservableObject {
     var timer: Timer?
     var project: URL?
     var scene = EditorScene()
-    private var session: SimulationSession?
+    var session: SimulationSession?
+    @Published var cameraID = "scene"
+    @Published var viewpoints = [Viewpoint]()
+    var bookmarks = [SavedCamera]()
+    var orbit: OrbitCamera?
+    var sensor: Viewpoint?
+    var visualRun = false
+    var feed = "scene"
     private var driver: BatchDriver?
-    private var n = 1
+    var n = 1
     private var operation = ""
+    var drafts = [GoalKind: Goal]()
+    private var objectProbe: ObjectProbeBatch?
     private var probe: PlacementProbe?
     private var trajectory = [[[Float]]]()
     private var samples = [[[Float]]]()
+    @Published var pickingTarget: ObjectGoal?
     @Published var showingGoal = false
     @Published var varyEvaluation = false
     var successes = 0
@@ -162,18 +174,20 @@ final class World: ObservableObject {
             try editor.snapshot(at: url)
             project = url
         }
+        if let project { try loadCameras(project) }
         scene = editor.scene
         joints = found
         let defaults = found.enumerated().map { i, joint in min(joint.range.upperBound, max(joint.range.lowerBound, i == 0 ? 0.32 : 0)) }
         task = Goal(instruction: "Reach and hold the target joint angles", target: defaults, tolerance: 0.05, horizon: 60, hold: 6)
         let reply = try request("open", ["joints": found.map { "\($0.robot)/\($0.name)" },
                                          "bounds": found.map { [$0.range.lowerBound, $0.range.upperBound] }])
+        drafts.removeAll()
         if let previous = reply.task { task = previous }
-        if reply.task == nil, let p = defaultPlacement { try setPlacement(p) }
+        if reply.task == nil && !movable.isEmpty { try choose(.objects) }
         else { try preview(1) }
         manualTargets = task.target
         mode = "Task"
-        status = task.placement != nil ? "Set the goal, preview it, then train directly from reward." : "Set the target in radians. Hold all joints within tolerance for the final interval."
+        status = task.objects != nil ? "Edit a goal pose for each object. Start stays unchanged." : task.placement != nil ? "Set the goal, preview it, then train directly from reward." : "Set the target in radians. Hold all joints within tolerance for the final interval."
     }
 
     func saveTask() throws {
@@ -185,7 +199,7 @@ final class World: ObservableObject {
         guard !running, next != mode else { return }
         if next == "Build" {
             // An invalid layout must never trap the user outside the editor.
-            if mode == "Task" {
+            if mode == "Task" && task.objects?.isEmpty != true {
                 do { try saveTask() }
                 catch { issue = "Task was not saved. " + String(describing: error) }
             }
@@ -203,7 +217,8 @@ final class World: ObservableObject {
         }
         try saveTask()
         if next == "Demonstrate" {
-            manualTargets = task.placement == nil ? task.target : joints.map { _ in 0.0 }
+            manual = task.objects != nil
+            manualTargets = task.kind == .joints ? task.target : joints.map { _ in 0.0 }
         }
         try preview(next == "Train" ? worlds : 1)
         mode = next
@@ -212,28 +227,40 @@ final class World: ObservableObject {
     func preview(_ count: Int, goal: Bool = false, shifts: [[Double]]? = nil) throws {
         let layout = goal ? try goalScene() : scene
         var sensor: PlacementProbe?
+        var model: CompiledScene?
         var content = try SimulationContent.description(layout.description, worlds: count) { compiled in
+            model = compiled
             if let p = self.task.placement, shifts != nil {
                 sensor = try PlacementProbe(layout, p, compiled)
             }
             return try BatchDriver(self.joints, compiled)
         }
         if let shifts { try sensor?.reset(&content, shifts: shifts) }
+        if task.objects != nil {
+            content.frameDt = 1 / 30
+            content.substeps = 16
+            content.controlSubsteps = 16
+            content.options.iterations = 48
+        }
         probe = sensor
+        pickingTarget = nil
         showingGoal = goal
         let sim = try SimulationSession(content: content, backend: .metal)
         let view = try ViewerStage.session(sim, of: content, playing: false, drawsCollision: false)
         guard let controller = content.controller as? BatchDriver, sim.worlds == count else {
             throw ViewerError.load("Cannot replicate this scene")
         }
-        if count == 1 {
-            let camera = (n == 1 ? stage : nil) ?? editor.stage
-            OrbitCamera(renderer: camera.renderer).apply(to: view.renderer)
+        if n == 1, cameraID == "scene", let stage { orbit = OrbitCamera(renderer: stage.renderer) }
+        guard let model else { throw ViewerError.load("Missing scene model") }
+        objectProbe = nil
+        if !goal, let goals = task.objects {
+            objectProbe = try ObjectProbeBatch(scene, goals, model, sim.bodyPoses())
         }
         session = sim
         n = count
         driver = controller
         stage = view
+        try installCameras(model, on: view)
         step = 0
     }
 
@@ -254,6 +281,7 @@ final class World: ObservableObject {
 
     func run(_ kind: String, timed: Bool = true) throws {
         stop()
+        visualRun = kind == "Evaluate" && selected == "RGB"
         operation = kind
         round = 0
         try startRound()
@@ -269,7 +297,7 @@ final class World: ObservableObject {
         round += 1
         trajectory = []
         samples = []
-        if task.placement != nil {
+        if task.placement != nil && !visualRun {
             let reply = try request("start", ["kind": operation, "worlds": count, "round": round,
                 "policy": selected, "vary": varyEvaluation, "manual": manual])
             guard let shifts = reply.shifts, let plan = reply.plan, plan.count == task.horizon else {
@@ -280,28 +308,55 @@ final class World: ObservableObject {
             guard let probe, let session else { throw ViewerError.load("Missing object sensor") }
             samples = [try probe.sample(session.bodyPoses())]
         } else {
-            try preview(count)
+            try preview(count, shifts: task.placement != nil ? [[0,0,0,0]] : nil)
+            if let probe, let session { samples = [try probe.sample(session.bodyPoses())] }
         }
-        if recordRGB && operation == "Demonstrate", let session {
+        if visualRun {
+            let reply = try request("rgbLoad")
+            guard let camera = reply.camera else { throw ViewerError.load("Missing training camera") }
+            try selectCamera(camera)
+        }
+        sensor = nil
+        if (recordRGB && operation == "Demonstrate") || visualRun, let session {
+            feed = cameraID
+            sensor = viewpoints.first { $0.id == feed }
             let observer = try ViewerStage.session(session, of: session.content, playing: false, drawsCollision: false)
-            if let stage { OrbitCamera(renderer: stage.renderer).apply(to: observer.renderer) }
+            // Orbit recordings use the canonical scene view. Save an angle for a custom feed.
+            if let sensor { try sensor.apply(observer, poses: session.bodyPoses()) }
             capture = HeadlessCapture(stage: observer, width: 640, height: 360)
         }
         states = [try observe()]
         actions = []
-        if task.placement == nil {
-            _ = try request("start", ["kind": operation, "method": method, "worlds": n,
+        if let objectProbe, let session { samples = [objectProbe.sample(session.bodyPoses())] }
+        if task.placement == nil && !visualRun {
+            let reply = try request("start", ["kind": operation, "method": method, "worlds": n,
                                    "round":round, "policy":selected, "manual":manual, "initial":states[0]])
+            if let plan = reply.plan {
+                guard plan.count == task.horizon else { throw ViewerError.load("Invalid trajectory") }
+                trajectory = plan
+            }
         }
         running = true
     }
 
     func tick() throws {
         guard running, let driver, let stage else { return }
+        if let capture, let session {
+            let poses = session.bodyPoses()
+            try capture.stage.player.renderScene.update(poses: poses)
+            try sensor?.apply(capture.stage, poses: poses)
+            let rgb = try capture.render()
+            guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
+            let name = visualRun ? "live.bgra" : "\(feed)-\(step).bgra"
+            try Data(rgb.pixels).write(to: folder.appendingPathComponent(name))
+        }
         let targets: [[Float]]
-        if manual && operation == "Demonstrate" {
+        if visualRun {
+            guard let proposed = try request("rgbAct", ["q":states[step]]).targets else { throw ViewerError.load("Missing RGB action") }
+            targets = proposed
+        } else if manual && operation == "Demonstrate" {
             targets = [manualTargets.map(Float.init)]
-        } else if task.placement != nil {
+        } else if !trajectory.isEmpty {
             targets = trajectory[step]
         } else {
             guard let proposed = try request("act", ["q":states[step]]).targets else { throw ViewerError.load("Policy returned no actions") }
@@ -310,12 +365,6 @@ final class World: ObservableObject {
         guard targets.count == n, targets.allSatisfy({ $0.count == joints.count && $0.allSatisfy(\.isFinite) }) else {
             throw ViewerError.load("Invalid batch action")
         }
-        if let capture, let session {
-            try capture.stage.player.renderScene.update(poses: session.bodyPoses())
-            let rgb = try capture.render()
-            guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
-            try Data(rgb.pixels).write(to: folder.appendingPathComponent("scene-\(step).bgra"))
-        }
         driver.targets = targets
         stage.player.stepOnce()
         stage.player.advance(wallSeconds: 0)
@@ -323,13 +372,14 @@ final class World: ObservableObject {
         actions.append(targets)
         states.append(try observe())
         if let probe, let session { samples.append(try probe.sample(session.bodyPoses())) }
+        if let objectProbe, let session { samples.append(objectProbe.sample(session.bodyPoses())) }
         step += 1
         if step == task.horizon {
-            let more = operation == "Train" && (method == "RL" || task.placement != nil) && round < rounds
-            let report = try request("finish", ["samples":samples,"q":states,"action":actions,"last": !more, "video":capture != nil])
+            let more = operation == "Train" && (method == "RL" || task.kind != .joints) && round < rounds
+            let report = try request("finish", ["camera":feed,"samples":samples,"q":states,"action":actions,"last": !more, "video":capture != nil])
             successes = report.success ?? 0
             if more { try startRound() }
-            else { stop(); if operation == "Train" { selected = task.placement == nil ? method : "Placement" } }
+            else { stop(); if operation == "Train" { selected = task.objects != nil ? "Trajectory" : task.placement == nil ? method : "Placement" } }
         }
     }
 }
@@ -361,6 +411,7 @@ extension World {
         guard dx > 0.001, player.pullLine == nil else { throw ViewerError.load("Spring check failed") }
         try editor.openScene(EditorScene.load(from: url))
         try begin()
+        try choose(.joints)
         try tour?.shot(editor.stage,"Load a saved SO-101 scene","Joint reach   /   hold the target for six frames",hold: 56)
         try change("Demonstrate")
         recordRGB = true

@@ -21,7 +21,9 @@ def stats(columns):
     return result
 
 
-def export(dataset, task, q, actions, position, success, *, video=None, goal=None):
+def export(
+    dataset, task, q, actions, position, success, *, video=None, goal=None, camera=None
+):
     import pandas as pd
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -35,7 +37,7 @@ def export(dataset, task, q, actions, position, success, *, video=None, goal=Non
             raise ValueError("Expected one finite goal per episode")
     elif (
         position is None
-        or position.shape != (t + 1, n, 2, 3)
+        or position.shape != (t + 1, n, len(task.get("objects", ("cube", "bowl"))), 3)
         or not np.isfinite(position).all()
     ):
         raise ValueError("Invalid object states")
@@ -138,7 +140,12 @@ def export(dataset, task, q, actions, position, success, *, video=None, goal=Non
             from .video import attach
 
             attach(
-                root, video, info, rows, summary, "wrist" if goal is None else "scene"
+                root,
+                video,
+                info,
+                rows,
+                summary,
+                camera or ("wrist" if goal is None else "scene"),
             )
         pq.write_table(table, data)
         pq.write_table(pa.Table.from_pylist(rows), episodes_path)

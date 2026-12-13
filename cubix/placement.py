@@ -119,6 +119,11 @@ class Placement:
             raise ValueError("Choose a Cubix bowl or tray")
         self.release_z = heights[labels[0]]
 
+    def reset_for_rgb(self):
+        # Live feedback starts from the saved scene without running the IK planner.
+        self.iteration = 0
+        self.xy, _ = layouts(self.entities, self.goal, 1, 0, False)
+
     def start(self, m, run):
         from .kinematics import build
 
