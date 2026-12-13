@@ -23,8 +23,7 @@ final class Transfer {
         limits = try decoder.decode(Batch.self,from:Data(contentsOf:folder.appendingPathComponent("limits.json")))
     }
 
-    func interpolate(_ points: [[Double]], fps: Int, single: Bool = false) -> Batch {
-        let times = schedule.times
+    static func interpolate(_ points: [[Double]], times: [Double], fps: Int, single: Bool = false) -> Batch {
         var index = 0
         return (0..<Int(ceil(times.last!*Double(fps)))).map { step in
             let time = Double(step)/Double(fps)
@@ -71,7 +70,7 @@ final class Transfer {
         let values = frames.map { row in row.indices.map { j in
             Double(Swift.min(limits[j][1]-1e-6,Swift.max(limits[j][0]+1e-6,row[j])))
         } }
-        return interpolate(values,fps:fps,single:true)
+        return Self.interpolate(values,times:schedule.times,fps:fps,single:true)
     }
 
     static func centroid(_ pixels: [UInt8]) throws -> [Float] {
@@ -127,5 +126,35 @@ final class Transfer {
             guard xy[i] >= a-6, xy[i] <= b+6 else { throw RuntimeError.invalid("outside wrist calibration") }
             return Swift.min(b,Swift.max(a,xy[i]))
         }
+    }
+}
+
+extension Transfer {
+    /// Separate one-dimensional tutorial. Match the original [3,time,joints]
+    /// checkpoint and the order of the four expert rows.
+    func tutorial(_ url: URL, fps: Int, offset: Int = 0) throws -> Batch {
+        let weights: Weights
+        if FileManager.default.fileExists(atPath:url.path) {
+            weights = try loadArrays(url:url)
+        } else {
+            let offsets = [-6,-2,2,6]
+            let x = MLXArray(offsets.map(Float.init))/6
+            let center = mean(x*x)
+            let basis = stacked([MLXArray.ones([4]),x,x*x-center],axis:1)
+            let samples = try offsets.map { value -> [Float] in
+                guard let points = schedule.plans[String(value)] else { throw RuntimeError.invalid("demo offset") }
+                return Self.interpolate(points,times:schedule.times,fps:fps).flatMap { $0 }
+            }
+            let fit = matmul(basis.T,MLXArray(samples))/sum(basis*basis,axis:0).reshaped(-1,1)
+            weights = ["weights":fit.reshaped(3,-1,6),"scale":MLXArray([Float(6)]),"square_mean":center.reshaped(1)]
+            try checkpoint(weights,url,["architecture":"transfer-v1"])
+        }
+        guard let w = weights["weights"], w.shape == [3,248,6], let scale = weights["scale"], scale.shape == [1],
+              let center = weights["square_mean"], center.shape == [1], abs(offset) <= 6 else {
+            throw RuntimeError.invalid("tutorial weights")
+        }
+        let x = MLXArray([Float(offset)])/scale
+        let basis = stacked([MLXArray.ones([1]),x,x*x-center],axis:1)
+        return matmul(basis,w.transposed(1,0,2)).rows(width:6)
     }
 }

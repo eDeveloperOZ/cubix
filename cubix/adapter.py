@@ -1,38 +1,9 @@
-"""Optional one-shot file converters and calibrated planner for native Studio."""
+"""Optional one-shot file converters for native Studio."""
 
 import json
 from pathlib import Path
 import sys
 import numpy as np
-
-
-def plan(project, model):
-    from .placement import Placement, layouts
-    from .kinematics import build
-    from .tabletop import interpolate
-
-    doc = json.loads((project / "cubix-task.json").read_text())
-    spec = Placement(project, doc["task"], doc["joints"], model)
-    request = json.load(sys.stdin)
-    bias = request["bias"]
-    points, shifts = layouts(
-        spec.entities, spec.goal, len(bias), request["iteration"], request["vary"]
-    )
-    paths = []
-    for xy, offset in zip(points, bias):
-        keys = build(
-            model, xy[:2] / 1000, (xy[2:] + offset) / 1000, release_z=spec.release_z
-        )["keyframes"]
-        paths.append(
-            interpolate(
-                [k["time"] for k in keys], np.array([k["joints"] for k in keys]), 30
-            )
-        )
-    return dict(
-        plan=np.stack(paths, axis=1).tolist(),
-        shifts=shifts.tolist(),
-        xy=points.tolist(),
-    )
 
 
 def convert(file):
@@ -79,9 +50,7 @@ def convert(file):
 
 
 def main(operation, *paths):
-    if operation == "plan":
-        print(json.dumps(plan(*map(Path, paths)), allow_nan=False))
-    elif operation == "tabletop":
+    if operation == "tabletop":
         from .recording import export
 
         folder, dest, video = paths

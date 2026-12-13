@@ -1,4 +1,5 @@
 import CubixRuntime
+import Foundation
 
 struct Hold: JointController {
     func commands(_ positions: Batch, goals: Batch) -> Batch { positions }
@@ -19,3 +20,22 @@ pixels[pixels.count-44] = 255
 let image = try camera.observe(bgra: pixels, stride: 2600)
 precondition(image.first == 0.0025 && image.last == 0.0025 && image[1] == 0)
 print("Controller, hold, ordered arrivals and padded BGRA passed")
+var reset = ResetStream(seed:42,round:1)
+let actual = (0..<4).map { _ in reset.uniform() }
+let expected = [0.7935026873922878,0.24595865734140498,0.40442633394152905,0.6327551812452089]
+precondition(actual == expected)
+print("Reset stream matches NumPy")
+
+if CommandLine.arguments.count == 2 {
+    let root = URL(fileURLWithPath:CommandLine.arguments[1])
+    let arm = try JSONDecoder().decode(Arm.self,from:Data(contentsOf:root.appendingPathComponent("arm.json")))
+    for round in 0...4 {
+        var rng = ResetStream(seed:42,round:UInt32(round))
+        for _ in 0..<4 {
+            let pt = [215.0,-46,215,75].map { $0 + rng.uniform()*16-8 }
+            for release in [0.042,0.066] {
+                print(String(data:try JSONEncoder().encode([pt,[release]]+arm.keyframes(pt,bias:[0,0],release:release)),encoding:.utf8)!)
+            }
+        }
+    }
+}

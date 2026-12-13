@@ -153,7 +153,7 @@ final class World: ObservableObject {
         if op == "open" {
             let saved = try Project(directory:project,names:joints.map { "\($0.robot)/\($0.name)" },
                                     limits:joints.map { [$0.range.lowerBound,$0.range.upperBound] })
-            let session = NativeExperiment(saved,task:task,model:folder.appendingPathComponent("base.xml"),scratch:folder)
+            let session = NativeExperiment(saved,task:task,model:Bundle.main.resourceURL!.appendingPathComponent("tabletop/scene.xml"),scratch:folder)
             experiment = session
             if let old = try saved.previous() { reply = try session.configure(old) }
             else { reply = WorldReply(policies:[],episodes:0) }

@@ -1,7 +1,7 @@
 import Foundation
 import SteelViewer
 
-// Isolated optional conversions and the calibrated SciPy planner. No interpreter
+// Isolated optional dataset conversions. No interpreter
 // in Studio. A failed child cannot bring down the editor or consume a later reply.
 struct Adapter {
     let executable: URL
@@ -9,7 +9,9 @@ struct Adapter {
         let env = ProcessInfo.processInfo.environment
         guard env["CUBIX_NO_PYTHON"] != "1" else { return nil }
         let root = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-        guard let path = env["CUBIX_PYTHON"] ?? (root.lastPathComponent.isEmpty ? nil : root.appendingPathComponent(".venv/bin/python").path),
+        let local = FileManager.default.fileExists(atPath:root.appendingPathComponent("cubix/adapter.py").path)
+        guard let path = env["CUBIX_PYTHON"] ?? (local ? root.appendingPathComponent(".venv/bin/python").path : nil),
+              path.hasPrefix("/"),
               FileManager.default.isExecutableFile(atPath:path) else { return nil }
         executable = URL(fileURLWithPath:path)
     }
@@ -21,6 +23,7 @@ struct Adapter {
         let out = Pipe(), input = Pipe()
         process.standardInput = input
         process.standardOutput = out
+        try Task.checkCancellation()
         try process.run()
         let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline:.now()+120,execute:timeout)

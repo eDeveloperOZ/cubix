@@ -125,14 +125,6 @@ final class Studio: ObservableObject {
             try JSONSerialization.data(withJSONObject:data).write(to:transfer.run.appendingPathComponent("latest.json"),options:.atomic)
             return result
         }
-        if op == "export" {
-            guard let adapter = Adapter() else { throw ViewerError.load("LeRobot export requires the optional Python adapter") }
-            let url = transfer.run.appendingPathComponent("datasets/"+UUID().uuidString)
-            let episode: [String:Any] = ["q":q,"action":driver.trace.action,"position":xyz,"demo":demo]
-            _ = try adapter.call(["tabletop",scene.deletingLastPathComponent().path,url.path,video?.url.path ?? ""],
-                                  payload:JSONSerialization.data(withJSONObject:episode))
-            return Reply(message:"Saved "+url.lastPathComponent,path:url.path)
-        }
         return try transferRequest(op)
         #else
         var input: [String: Any] = ["op": op, "mm": mm, "model": model, "demo": demo]
@@ -169,9 +161,35 @@ final class Studio: ObservableObject {
 
     func save() throws {
         guard result != nil else { return }
+        #if NATIVE
+        guard let adapter = Adapter() else { throw ViewerError.load("LeRobot export requires the optional Python adapter") }
+        let url = transfer.run.appendingPathComponent("datasets/"+UUID().uuidString)
+        let arguments = ["tabletop",scene.deletingLastPathComponent().path,url.path,video?.url.path ?? ""]
+        let episode: [String:Any] = ["q":q,"action":driver.trace.action,"position":xyz,"demo":demo]
+        let payload = try JSONSerialization.data(withJSONObject:episode)
+        if NSApp.isRunning {
+            fitting = true
+            message = "Exporting LeRobot episode…"
+            Task.detached { [self] in
+                let result = Result { try adapter.call(arguments,payload:payload) }
+                await MainActor.run {
+                    fitting = false
+                    switch result {
+                    case .success: saved = url.path; message = "Saved " + url.lastPathComponent
+                    case .failure(let error): message = String(describing:error)
+                    }
+                }
+            }
+        } else {
+            _ = try adapter.call(arguments,payload:payload)
+            saved = url.path
+            message = "Saved " + url.lastPathComponent
+        }
+        #else
         let reply = try request("export")
         saved = reply.path
         message = reply.message ?? "Saved"
+        #endif
     }
 
     // A second renderer observes the same metal session. It never advances physics.
@@ -365,6 +383,17 @@ final class Studio: ObservableObject {
         }
     }
 
+    #if NATIVE
+    func followWrist() throws {
+        guard wrist else { return }
+        try camera.apply(stage,session:session)
+        stage.beforeFrame = { [weak self] in
+            guard let self else { return }
+            try? self.camera.apply(self.stage,session:self.session)
+        }
+    }
+    #endif
+
     func render() throws {
         if wrist { try camera.apply(capture.stage, session: session) }
         else if frame == 0 || config.movie != nil { capture.stage.resetCamera() }
@@ -465,6 +494,12 @@ func runStudio(folder: URL, callback: @escaping Request) throws {
     _ = NSApplication.shared
     let studio = try Studio(folder: folder, callback: callback)
     defer { studio.calibrationTimer?.invalidate(); studio.stop() }
+    #if NATIVE
+    if CommandLine.arguments.contains("--pick") {
+        try studio.tutorial(wrist:CommandLine.arguments.contains("--wrist"))
+        return
+    }
+    #endif
     if ProcessInfo.processInfo.environment["CUBIX_TRACK_CHECK"] == "1" {
         try studio.checkTracking()
     } else if ProcessInfo.processInfo.environment["CUBIX_VISION_CHECK"] == "1" {
@@ -474,6 +509,12 @@ func runStudio(folder: URL, callback: @escaping Request) throws {
     } else {
         let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
         defer { world.stop(); world.editor.stopPreview() }
+        #if NATIVE
+        if let id = ProcessInfo.processInfo.environment["CUBIX_REOPEN_CHECK"] {
+            try world.checkReopen(id)
+            return
+        }
+        #endif
         if let check = ProcessInfo.processInfo.environment["CUBIX_AUTHOR_CHECK"], ["1", "window"].contains(check) {
             try world.checkAuthoring(studio, window: check == "window")
             return

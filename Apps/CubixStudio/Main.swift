@@ -5,6 +5,8 @@ import SteelViewer
 @main
 enum CubixStudio {
     @MainActor static func main() {
+        // A child exiting early must surface as a write error.
+        signal(SIGPIPE,SIG_IGN)
         do {
             guard let resources = Bundle.main.resourceURL else { throw ViewerError.load("Missing Studio resources") }
             setenv("STEEL_METAL_RESOURCES", resources.path, 1)
@@ -27,6 +29,10 @@ enum CubixStudio {
                 guard let path = args.first else { throw ViewerError.load("Expected a run directory") }
                 run = URL(fileURLWithPath: path)
                 args = args.dropFirst()
+            }
+            if args.first == "--pick" {
+                args = args.dropFirst()
+                if args.first == "--wrist" { args = args.dropFirst() }
             }
             guard args.isEmpty else { throw ViewerError.load("Use Cubix Studio.command for legacy CLI options") }
             var config = try JSONSerialization.jsonObject(with: Data(contentsOf: data.appendingPathComponent("studio.json"))) as! [String:Any]

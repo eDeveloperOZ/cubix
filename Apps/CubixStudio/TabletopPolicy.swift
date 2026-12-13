@@ -10,7 +10,11 @@ extension Studio {
             if op == "calibrate" { try learner.calibrate() }
             return Reply(message:"Fitted 25 layouts · MLX Swift")
         case "plan","retarget":
-            if model == "Demo" { return Reply(action:learner.interpolate(learner.grid[demo].q,fps:config.fps)) }
+            if model == "Transfer" {
+                let url = learner.run.appendingPathComponent("transfer.safetensors")
+                return Reply(action:try learner.tutorial(url,fps:config.fps))
+            }
+            if model == "Demo" { return Reply(action:Transfer.interpolate(learner.grid[demo].q,times:learner.schedule.times,fps:config.fps)) }
             let point = op == "retarget" ? planned : mm
             return Reply(action:try learner.plan(point,visual:model == "Vision",fps:config.fps))
         case "testVision":

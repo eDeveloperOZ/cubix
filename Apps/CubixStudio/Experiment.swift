@@ -7,6 +7,7 @@ import SteelViewer
 final class NativeExperiment {
     let project: Project
     let model: URL
+    var planner: PlacementPlan?
     let scratch: URL
     var task: Goal
     var run: URL
@@ -54,6 +55,7 @@ final class NativeExperiment {
     }
 
     func configure(_ newTask: Goal) throws -> WorldReply {
+        planner = try newTask.placement.map { try PlacementPlan($0,project:project,folder:model.deletingLastPathComponent()) }
         let directory = try project.configure(newTask)
         task = newTask
         run = directory
@@ -83,16 +85,13 @@ final class NativeExperiment {
         }
         if let p = task.placement {
             method = "Placement"
-            guard let adapter = Adapter() else { throw ViewerError.load("Placement needs the optional Python SciPy planner. Run scripts/setup.sh in the checkout.") }
+            guard let planner else { throw RuntimeError.invalid("placement configuration") }
             if training { bias = placement.offsets(count:count,round:round,seed:p.seed) }
             else if evaluation { bias = try load(method).weights["release_mm"]!.rows(width:2) }
             else { bias = [[0,0]] }
-            let payload = try JSONSerialization.data(withJSONObject:["bias":bias,"iteration":training ? round : 0,"vary":training || (evaluation && vary)] as [String:Any])
-            let data = try adapter.call(["plan",project.directory.path,model.path],payload:payload)
-            struct Plan: Decodable { let plan: [Batch]; let shifts: [[Double]]; let xy: Batch }
-            let plan = try JSONDecoder().decode(Plan.self,from:data)
-            positions = plan.xy
-            return WorldReply(message:"Placement · round \(round)",plan:plan.plan,shifts:plan.shifts)
+            let (xy,shifts,plan) = try planner.plan(bias,iteration:training ? round : 0,vary:training || (evaluation && vary))
+            positions = xy
+            return WorldReply(message:"Placement · round \(round)",plan:plan,shifts:shifts)
         }
         if task.objects != nil {
             method = "Trajectory"
@@ -195,7 +194,15 @@ final class NativeExperiment {
         } else if task.placement != nil {
             objective = .placement
             arrays["samples"] = MLXArray(samples.flatMap { $0 }).reshaped(t+1,n,9)
-            if method != "RGB" { arrays["xy_mm"] = MLXArray(positions) }
+            if method != "RGB", let planner {
+                for i in positions.indices {
+                    for (j,k) in [0,1,3,4].enumerated() {
+                        let measured = Double(samples[0][i][k])*1000-planner.arm.xy[j%2]
+                        guard abs(measured-Double(positions[i][j])) <= 0.02 else { throw RuntimeError.invalid("reset mismatch") }
+                    }
+                }
+                arrays["xy_mm"] = MLXArray(positions)
+            }
         } else {
             objective = .joints(goals:goals,tolerance:Float(task.tolerance))
             arrays["goal"] = MLXArray(goals)
