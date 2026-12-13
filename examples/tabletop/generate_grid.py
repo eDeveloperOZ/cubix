@@ -2,11 +2,9 @@
 
 import itertools
 import json
-from functools import lru_cache
 import plan
 
 if __name__ == "__main__":
-    plan.ET.parse = lru_cache(None)(plan.ET.parse)
     grid = list(itertools.product(range(190, 241, 12), range(-85, -24, 15)))
     # A separate permutation keeps both full XY grids and varies transfer distance.
     bowl = list(itertools.product(range(190, 241, 12), range(65, 106, 10)))

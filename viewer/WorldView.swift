@@ -25,18 +25,31 @@ struct WorldView: View {
 
     @ViewBuilder private var options: some View {
         if w.mode == "Task" {
-            Text("Joint reach").font(.title2.bold())
+            Picker("Goal", selection: Binding(get: { w.task.placement != nil }, set: { enabled in
+                w.attempt { try w.setPlacement(enabled ? w.defaultPlacement : nil) }
+            })) {
+                Text("Joint reach").tag(false)
+                Text("Place inside").tag(true).disabled(w.defaultPlacement == nil)
+            }.pickerStyle(.segmented)
+            if w.defaultPlacement == nil {
+                Text("For Place inside, add a fixed Cubix SO-101, a movable 30 mm cube and a bowl or tray in Build.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             TextField("Instruction", text: $w.task.instruction, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...4)
-            Text("Describe the goal for people. The targets below determine success.")
-                .foregroundStyle(.secondary)
-            angles($w.task.target)
-            Divider()
-            Stepper("Tolerance  " + String(format: "%.2f rad", w.task.tolerance), value: $w.task.tolerance, in: 0.01...0.5, step: 0.01)
-            Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
-            Stepper("Hold  \(w.task.hold) final frames", value: $w.task.hold, in: 1...30)
-            Button("Save task and demonstrate") { w.attempt { try w.change("Demonstrate") } }
-                .buttonStyle(.borderedProminent)
+            if let placement = Binding($w.task.placement) {
+                PlacementOptions(w: w, goal: placement)
+            } else {
+                Text("Describe the goal for people. The targets below determine success.")
+                    .foregroundStyle(.secondary)
+                angles($w.task.target)
+                Divider()
+                Stepper("Tolerance  " + String(format: "%.2f rad", w.task.tolerance), value: $w.task.tolerance, in: 0.01...0.5, step: 0.01)
+                Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
+                Stepper("Hold  \(w.task.hold) final frames", value: $w.task.hold, in: 1...30)
+                Button("Save task and demonstrate") { w.attempt { try w.change("Demonstrate") } }
+                    .buttonStyle(.borderedProminent)
+            }
         } else if w.mode == "Demonstrate" {
             Text("Collect episodes").font(.title2.bold())
             Picker("Controller", selection: $w.manual) {
@@ -46,22 +59,32 @@ struct WorldView: View {
             if w.manual {
                 Text("Adjust position commands before or during recording.")
                 angles($w.manualTargets)
+            } else if w.task.placement != nil {
+                Text("The arm uses inverse kinematics to grasp the selected cube and release it over the container.")
             } else {
                 Text("The reference controller moves toward the goal from the current joint angles.")
             }
-            Text("\(w.episodes) recorded · successful episodes join imitation training.")
+            Text(w.task.placement == nil ? "\(w.episodes) recorded · successful episodes join imitation training." :
+                 "\(w.episodes) recorded · reward training runs independently of recordings.")
             Toggle("Record scene RGB", isOn: $w.recordRGB).disabled(w.running)
             launch("Record episode")
         } else if w.mode == "Train" {
             Text("Local training").font(.title2.bold())
-            Picker("Method", selection: $w.method) {
-                Text("Behavior cloning").tag("Imitation")
-                Text("RL · REINFORCE").tag("RL")
+            if w.task.placement == nil {
+                Picker("Method", selection: $w.method) {
+                    Text("Behavior cloning").tag("Imitation")
+                    Text("RL · REINFORCE").tag("RL")
+                }
+            } else {
+                Text("Placement · reward search").font(.headline)
+                Text("Learn a release offset from simulated grasps. Each world samples the configured reset ranges. No demonstrations required.")
             }
             Picker("Parallel worlds", selection: $w.worlds) {
                 ForEach([2, 4, 8, 16], id: \.self) { Text("\($0)").tag($0) }
             }.onChange(of: w.worlds) { _, count in w.attempt { try w.preview(count) } }
-            if w.method == "RL" {
+            if w.task.placement != nil {
+                Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
+            } else if w.method == "RL" {
                 Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
                 Text("Learn a feedback gain from tracking error and a bonus for holding the target.")
             } else {
@@ -77,7 +100,12 @@ struct WorldView: View {
                 Picker("Policy", selection: $w.selected) {
                     ForEach(w.policies, id: \.self) { Text($0).tag($0) }
                 }
-                Text("A fresh simulation of the saved scene. Pull a body to test the controller's response.")
+                if w.task.placement != nil {
+                    Toggle("Use a held-out layout", isOn: $w.varyEvaluation)
+                    Text("Run from the saved start or a repeatable sample within the task ranges. The arm plans once at reset.")
+                } else {
+                    Text("A fresh simulation of the saved scene. Pull a body to test the controller's response.")
+                }
                 launch("▶  Play policy")
             }
         }
@@ -115,7 +143,7 @@ struct WorldView: View {
                 StudioView(s: s)
             } else {
                 if w.mode == "Build" {
-                    EditorView(editor: w.editor, catalog: w.catalog)
+                    EditorView(editor: w.editor, catalog: w.catalog, library: w.library)
                 } else if let stage = w.stage {
                     HStack(spacing: 0) {
                         ViewerCanvas(stage: stage).id(ObjectIdentifier(stage))
@@ -146,5 +174,49 @@ struct WorldView: View {
             .alert("Cubix", isPresented: Binding(get: { w.issue != nil }, set: { if !$0 { w.issue = nil } })) {
                 Button("OK") { w.issue = nil }
             } message: { Text(w.issue ?? "") }
+    }
+}
+
+@MainActor
+private struct PlacementOptions: View {
+    @ObservedObject var w: World
+    @Binding var goal: Placement
+
+    private func axis(_ title: String, _ value: Binding<Int>) -> some View {
+        Stepper("\(title)  ±\(value.wrappedValue) mm", value: value, in: 0...50)
+    }
+
+    var body: some View {
+        Group {
+            Picker("Lift", selection: $goal.object) {
+                ForEach(w.cubes) { Text($0.name).tag($0.id) }
+            }
+            Picker("Place inside", selection: $goal.destination) {
+                ForEach(w.containers) { Text($0.name).tag($0.id) }
+            }
+            Picker("Preview", selection: Binding(get: { w.showingGoal }, set: { show in
+                w.attempt { try w.preview(1, goal: show) }
+            })) {
+                Text("Start").tag(false)
+                Text("Goal").tag(true)
+            }.pickerStyle(.segmented)
+            Text("Grasp with both jaws, lift 20 mm, then release within 12 mm of center. Hold still for the final half second.")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Text("Randomize each training reset").font(.headline)
+            axis("Object X", $goal.cubeX)
+            axis("Object Y", $goal.cubeY)
+            axis("Container X", $goal.goalX)
+            axis("Container Y", $goal.goalY)
+            Stepper("Seed  \(goal.seed)", value: $goal.seed, in: 0...999999)
+            Text("Use zero to lock an axis. Start and Goal show the original layout.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Save task and train") { w.attempt { try w.change("Train") } }
+                .buttonStyle(.borderedProminent)
+            Button("Save task") { w.attempt { try w.saveTask() } }
+        }
+        .onChange(of: [goal.object, goal.destination]) { _, _ in
+            if w.showingGoal { w.attempt { try w.preview(1, goal: true) } }
+        }
     }
 }

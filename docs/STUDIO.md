@@ -6,13 +6,60 @@ back preserves the editor document.
 
 ## Build a project
 
-**Build** starts with a floor. Add a table, cube or robot, or import MJCF. Select an object
+**Build** starts with a floor. Add a table, cube, bowl, tray or robot, or import MJCF. Select an object
 and click a surface to place it. In **Play**, left-drag a movable body by a visible face.
 Steel applies a spring at the hit point. Scroll while holding to move the pull plane in
 depth. Release to let go. **Return to Edit** restores the authored layout. Use **Save As**
-to keep an editable folder or **Open** to revisit one.
+to keep an editable folder. Select a prop and press **Duplicate** (⌘D) to create a
+separate instance. Check its location before pressing Play.
 
-**Task** snapshots the current document into `runs/studio/projects/<id>/`. Start with
+**Open → Scene library** (⌘O) and **Save As** start at
+`~/Library/Application Support/Cubix/Scenes`. Set `CUBIX_SCENES` to an absolute path to
+use a shared folder across checkouts. Choose **Browse** for existing Steel scenes or
+**Training projects** for the current run's snapshots. Select the folder containing
+`editor.json`, `scene.json` and `scene.bin`. Save As creates a new scene folder.
+Open the project snapshot to recover its task and weights. A separately saved copy of
+the geometry does not include training history.
+
+## Place a cube inside a container
+
+1. In Build, use **Add Object → Table**, **Add Robot → SO-101**, then add **Cube**
+   and **Bowl** or **Tray**. Use one fixed arm and an unrotated, free 30 mm cube.
+   Keep them and the upright container on the same level surface. New SO-101 instances
+   use the demo's wrist mount and simplified contact pads. For older Steel scenes
+   with the stock arm, replace the arm from the Cubix catalog to enable this task.
+2. **Task → Place inside** selects the object and destination by instance ID. The
+   instruction is a label. **Goal** shows the cube centered inside the selected
+   container in a separate preview. **Start** returns to the authored layout.
+   The goal follows the chosen container even when its position varies.
+3. Each X/Y control sets a uniform half-range in millimetres around one authored
+   coordinate. Zero locks that axis. Defaults are ±8 mm on both objects. A seed
+   reproduces the sequence across runs. Change it to get a new sequence. The reset
+   areas must fit the table and stay clear of other props. These checks do not
+   guarantee arm reach or a collision-free path. Start near X 215 mm, cube Y −46 mm
+   and container Y 75 mm relative to the base. **Save task** keeps the settings.
+4. **Save task and train** opens Train. Choose parallel worlds and rounds, then
+   press **Train on Metal**. Each world gets a fresh layout each round. The planner
+   uses object poses from Steel's editor, independent of color. SciPy solves the
+   arm geometry on the host. MLX samples a two-axis release correction and updates its
+   mean from the better half of the trials and their landing errors. This trains
+   a correction to a scripted grasp. It does not learn the entire motion from scratch.
+5. In **Evaluate**, choose **Placement** and press **Play policy**. Use the held-out
+   switch for a reproducible sample from a separate random stream. A locked axis
+   stays fixed. The plan runs once from reset, without visual tracking.
+   **Demonstrate** can also record the script or manual commands independently.
+
+**Success** requires both jaws on the cube more than 20 mm above its start. During
+the final 15 frames at 30 Hz the cube must touch only the chosen upright container.
+Its center must stay within 12 mm horizontally and 20 ±3 mm vertically from the
+container origin. Both objects must move less than 2 mm per axis in that interval.
+Each rollout lasts 248 frames. The project experiment folder stores per-round
+`placement-round-*.npz` measurements, `Placement.safetensors` and the latest
+`Placement-evaluation.npz`. A successful example does not imply arbitrary layouts work.
+
+## Joint reach
+
+**Task** snapshots the current document into `runs/studio/projects/<id>/` for either goal. Start with
 the SO-101. Joint reach uses angular joints with bounded position actuators. Use a fixed
 base for the first test. An empty scene or passive model can be simulated in Build but
 needs an actuated robot to train. The instruction labels the dataset. Set the actual goal
@@ -76,7 +123,8 @@ The launchers use `~/.cache/cubix` for verified meshes and a pinned Steel checko
 with its builds. Set an absolute `CUBIX_CACHE` to override the default, or use
 `XDG_CACHE_HOME` to change the parent. Until the editor is available upstream, the launcher pins the
 [Steel editor and joint controls fork](https://github.com/eDeveloperOZ/steel-metal/commit/0b8ca0ed1701fe8fa2762837487976920c57d829).
-The bridge compiles the editor sources with the matching Viewer modules. Custom
+The bridge compiles the editor with the matching Viewer modules. It applies checked
+Cubix changes to build-local copies in `.build/Editor`, leaving Steel's checkout intact. Custom
 `STEEL_METAL_PATH` checkouts must include SteelViewerEditor and RobotJointControls.
 Additional catalog robots use Steel's own cache.
 The checkout-local `.venv`, `.build` and ignored mesh links are regenerated as needed.
@@ -159,6 +207,18 @@ CUBIX_WORLD_CHECK="$SCENE" "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --
 CUBIX_VISION_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-vision
 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" python tests/check_vision.py runs/check-vision
 CUBIX_TRACK_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-pull
+```
+
+For a self-contained placement check, run either command below. Each builds a scene,
+duplicates and removes a prop, captures Build, Task and Goal views, trains four
+worlds, reopens the saved snapshot and checks both original and resampled evaluation.
+The tray check also records a demonstration. Look under `projects/check-*` for images.
+
+```bash
+CUBIX_GOAL_CHECK=1 "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-bowl
+CUBIX_GOAL_CHECK=tray "$STEEL_METAL_PATH/Tools/gpu_lock.sh" cubix studio --run runs/check-tray
+python tests/check_placement.py runs/check-bowl
+python tests/check_placement.py runs/check-tray
 ```
 
 To capture the combined walkthrough, set `CUBIX_TOUR_DIR` to a new directory inside an

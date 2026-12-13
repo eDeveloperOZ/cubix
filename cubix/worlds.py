@@ -41,7 +41,8 @@ def score(states, goal, task):
 
 
 class Experiment:
-    def __init__(self, root, tmp=None):
+    def __init__(self, root, tmp=None, model=None):
+        self.model = model
         self.tmp = tmp
         self.root = root
         self.project = None
@@ -88,7 +89,14 @@ class Experiment:
         raise ValueError("Unknown experiment operation")
 
     def configure(self, task):
-        self.target = validate(task, self.bounds)
+        target = validate(task, self.bounds)
+        placement = None
+        if task.get("placement"):
+            from .placement import Placement
+
+            placement = Placement(self.project, task, self.joints, self.model)
+        self.placement = placement
+        self.target = target
         self.task = task
         doc = dict(scene=self.scene, task=task, joints=self.joints, version=1)
         self.run = self.project / "experiments" / digest(doc)
@@ -102,13 +110,18 @@ class Experiment:
             episodes=len(list(self.run.glob("demo-*.npz"))),
             policies=[
                 method
-                for method in METHODS
+                for method in (("Placement",) if self.placement else METHODS)
                 if (self.run / f"{method}.safetensors").is_file()
             ],
         )
 
     def start(self, m):
         self.kind = m["kind"]
+        if self.placement:
+            self.manual = m.get("manual", False)
+            self.goals = np.zeros((m["worlds"], len(self.target)))
+            self.method = "Placement"
+            return self.placement.start(m, self.run)
         self.method = m["method"]
         self.manual = m["manual"]
         n = self.n = m["worlds"]
@@ -181,36 +194,49 @@ class Experiment:
             or not np.isfinite(actions).all()
         ):
             raise ValueError("Incomplete episode")
-        ok, reward = score(states, self.goals, self.task)
-        data = dict(
-            q=states, action=actions, goal=self.goals, success=ok, reward=reward
-        )
+        data = dict(q=states, action=actions)
+        if self.placement:
+            ok = self.placement.finish(m, data, self.run, self.task["hold"])
+        else:
+            ok, reward = score(states, self.goals, self.task)
+            data.update(goal=self.goals, success=ok, reward=reward)
         label = self.kind
         if self.kind == "Demonstrate":
             from .recording import export
 
             uid = uuid.uuid4().hex
-            fps = json.loads((self.project / "scene.json").read_text())["fps"]
+            fps = (
+                30
+                if self.placement
+                else json.loads((self.project / "scene.json").read_text())["fps"]
+            )
             spec = dict(
                 joints=self.joints,
                 instruction=self.task["instruction"],
                 fps=fps,
                 robot_type="steel_editor",
+                objects=["object", "destination"],
             )
             export(
                 self.run / "datasets" / uid,
                 spec,
                 states,
                 actions,
-                None,
+                data["samples"][:, :, :6].reshape(len(states), -1, 2, 3)
+                if self.placement
+                else None,
                 ok,
-                goal=self.goals,
+                goal=None if self.placement else self.goals,
                 video=self.tmp if m.get("video") else None,
             )
             np.savez_compressed(
                 self.run / f"demo-{uid}.npz", **data, manual=self.manual
             )
             label = "Episode saved"
+        elif self.placement:
+            if self.kind == "Evaluate":
+                np.savez_compressed(self.run / "Placement-evaluation.npz", **data)
+            label = f"Placement {self.kind} · reward {data['reward'].mean():.2f}"
         elif self.kind == "Train":
             path = self.run / f"{self.method}.safetensors"
             if self.method == "Imitation":
@@ -247,8 +273,9 @@ class Experiment:
         else:
             label = f"{self.method} evaluation"
             np.savez_compressed(self.run / f"{self.method}-evaluation.npz", **data)
+        outcome = "lifted and settled" if self.placement else "reached and held"
         return dict(
-            message=f"{label} · {ok.sum()}/{len(ok)} reached and held",
+            message=f"{label} · {ok.sum()}/{len(ok)} {outcome}",
             success=int(ok.sum()),
             **self.summary(),
         )

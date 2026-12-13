@@ -270,10 +270,10 @@ final class Studio: ObservableObject {
         sensor = nil
         capture = nil
         session = try SimulationSession(content: content, backend: .metal)
-        let stage = try ViewerStage.session(session, of: content, playing: false)
+        let stage = try ViewerStage.session(session, of: content, playing: false, drawsCollision: false)
         capture = HeadlessCapture(stage: stage, width: 1080, height: 720)
         if recordVideo || model == "Vision" || fitting {
-            let observer = try ViewerStage.session(session, of: content, playing: false)
+            let observer = try ViewerStage.session(session, of: content, playing: false, drawsCollision: false)
             sensor = HeadlessCapture(stage: observer, width: 640, height: 360)
         }
         q = []
@@ -412,6 +412,10 @@ public func cubixStudio(_ folder: UnsafePointer<CChar>, _ callback: @escaping @c
             } else {
                 let world = try World(studio, projects: URL(fileURLWithPath: studio.config.projects))
                 defer { world.stop(); world.editor.stopPreview() }
+                if let check = ProcessInfo.processInfo.environment["CUBIX_GOAL_CHECK"], ["1","tray"].contains(check) {
+                    try world.checkPlacement()
+                    return
+                }
                 if let url = ProcessInfo.processInfo.environment["CUBIX_WORLD_CHECK"] {
                     let tour = try ProcessInfo.processInfo.environment["CUBIX_TOUR_DIR"].map { try Tour(URL(fileURLWithPath: $0)) }
                     try world.check(URL(fileURLWithPath: url),tour:tour)

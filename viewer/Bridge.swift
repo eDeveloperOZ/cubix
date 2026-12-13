@@ -118,7 +118,7 @@ private func run(scene: URL, file: URL, policy: Policy?, window: Bool, seconds: 
           abs(Double(content.frameDt) * trace.fps - 1) < 1e-5 else { throw Failure("Timing mismatch") }
     let session = try SimulationSession(content: content, backend: .metal)
     if window {
-        let stage = try ViewerStage.session(session, of: content, playing: true)
+        let stage = try ViewerStage.session(session, of: content, playing: true, drawsCollision: false)
         if let binding, ProcessInfo.processInfo.environment["CUBIX_WRIST"] == "1" {
             let wrist = try Wrist(scene: scene, compiled: binding)
             try wrist.apply(stage, session: session)
@@ -141,7 +141,7 @@ private func run(scene: URL, file: URL, policy: Policy?, window: Bool, seconds: 
     var output: URL?
     if let binding, let directory = ProcessInfo.processInfo.environment["CUBIX_CAPTURE"] {
         output = URL(fileURLWithPath: directory)
-        let stage = try ViewerStage.session(session, of: content, playing: false)
+        let stage = try ViewerStage.session(session, of: content, playing: false, drawsCollision: false)
         capture = HeadlessCapture(stage: stage, width: 720, height: 480)
         camera = try Wrist(scene: scene, compiled: binding)
     }

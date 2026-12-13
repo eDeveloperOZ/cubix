@@ -11,6 +11,14 @@ if [[ ! -f "$editor/RobotJointControls.swift" ]]; then
     exit 1
 fi
 mkdir -p .build
+python3 viewer/prepare_editor.py "$editor" .build/Editor
+sources=()
+for file in "$editor"/*.swift; do
+    case "${file##*/}" in
+        EditorScene.swift|SceneEditor.swift|SceneEditorWindow.swift) file=".build/Editor/${file##*/}" ;;
+    esac
+    sources+=("$file")
+done
 swiftc -swift-version 5 -package-name viewer -O -emit-library -module-name CubixViewer -I "$products" \
-  viewer/*.swift "$editor"/*.swift "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
+  viewer/*.swift "${sources[@]}" "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
   -o .build/libCubixViewer.dylib

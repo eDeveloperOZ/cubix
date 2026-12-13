@@ -64,10 +64,30 @@ matched the action rows. A separate Track XY test used Steel state, dragging a c
 (215, −55) to approximately (217, −48) mm during approach. After six updates the cube
 lifted 54.3 mm, stayed gripped for 64 qualifying frames and settled in the bowl.
 
+## 2026-12-13 · Editor placement
+
+Apple M1, Python 3.12, pinned Steel 0b8ca0e. Follow the [Studio checks](STUDIO.md#integration-checks).
+The bowl run trained without demonstrations, using four rounds of four simultaneous
+worlds, seed 42 and ±8 mm per axis on both objects. The exploratory trials passed
+2, 2, 2 and 3 of 4. The saved two-axis release correction was roughly (−5.6, +1.5) mm.
+After project reopening the original layout and one separate reset both passed.
+That reset placed the cube at (219.4, −47.0) and the bowl at (220.7, 78.2) mm.
+The same two evaluation layouts passed with a tray after two rounds (7/8 exploratory
+successes). The tray uses a 42 mm release height, the bowl 66 mm. The tray recording
+contained 248 state/action pairs with object and destination XYZ at 30 Hz. The
+separate reset was used during development to diagnose landing bias. These checks
+verify a small end-to-end example and do not estimate generalization.
+
+At 800 × 600, Build and Task had zero pixels with a channel difference above 10/255.
+After a disk round trip 20 pixels crossed that threshold. The goal preview changed
+231 pixels. These are regression checks for this scene and renderer. The separate
+joint-reach check passed the face pull, episode, four-world imitation and RL,
+single-world evaluation and reopen steps. The default Studio window launched and
+closed automatically. 51 Python tests and Ruff passed.
+
 ## Next experiment
 
-Turn pick and place into an editor task with named bodies, robot-specific commands
-and reset validation. Compare the scripted, state-feedback and visual controllers
-under identical disturbances. Test a second scene, background and camera before
-extending the visual claim. Keep ACT and VLA off the method menu until trained
-checkpoints can be evaluated.
+Benchmark the uncorrected and trained controllers on identical unseen seeds across
+both containers. Measure failed grasps separately from bounces and rim contacts.
+Expand the supported object poses before starting new policy families. Keep visual
+tracking separate from the pose-based results above.

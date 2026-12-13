@@ -69,7 +69,9 @@ def export(dataset, task, q, actions, position, success, *, video=None, goal=Non
         "observation.state": task["joints"],
         "action": task["joints"],
         "observation.environment_state": [
-            f"{body}.{axis}" for body in ("cube", "bowl") for axis in "xyz"
+            f"{body}.{axis}"
+            for body in task.get("objects", ("cube", "bowl"))
+            for axis in "xyz"
         ],
     }
     if goal is None:
@@ -160,7 +162,7 @@ configs:
 
 Recorded in Steel Metal. Each row pairs the pre-step joint
 angles with absolute joint position targets (radians). Joint goals use radians. Tabletop
-environment values, when present, are cube and bowl XYZ in metres. The terminal row marks task success or
+environment values, when present, are object and destination XYZ in metres. The terminal row marks task success or
 failure. Check meta/info.json for available camera streams. Inspect the episodes and set licensing before sharing.
 """)
         root.rename(dataset)

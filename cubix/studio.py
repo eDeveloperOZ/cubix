@@ -16,7 +16,7 @@ class Session:
     def __init__(self, folder, run, tmp):
         from .worlds import Experiment
 
-        self.worlds = Experiment(run.resolve() / "projects", tmp)
+        self.worlds = Experiment(run.resolve() / "projects", tmp, folder / "scene.xml")
         self.folder, self.run, self.tmp = folder, run, tmp
         self.task = json.loads((folder / "task.json").read_text())
         self.grid = json.loads((folder / "grid.json").read_text())
@@ -132,6 +132,9 @@ def open_studio(folder, run, movie=None):
     func.argtypes = [c.c_char_p, callback]
     func.restype = c.c_int32
     with TemporaryDirectory(prefix="cubix-") as tmp:
+        from .catalog import prepare
+
+        prepare(folder / "scene.xml", Path(tmp))
         session = Session(folder, run, Path(tmp))
         config = dict(
             calibrated=(run / "vision.safetensors").is_file()

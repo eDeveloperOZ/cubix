@@ -14,8 +14,8 @@ replace any one component without rebuilding the rest of the workflow.
 | Train | Select a model and seed, then train locally using MLX | Checkpoint and reproducible configuration |
 | Evaluate | Compare against baselines and replay a failure | Per-episode metrics and a viewer trace |
 
-[Studio](STUDIO.md) starts with the Steel editor and a joint-reach template.
-Calibrated tabletop manipulation remains available as a separate demo.
+[Studio](STUDIO.md) starts with the Steel editor and templates for joint reach and placement.
+The tabletop demo and editor share the calibrated SO-101 geometry and grasp planner.
 The table describes the broader design target. Keep the native UI and headless runs
 on the same physics timestep, joint order, training code and success rule.
 
@@ -37,8 +37,11 @@ on the same physics timestep, joint order, training code and success rule.
 
 ## Roadmap in dependency order
 
-1. Manipulation. Make pick and place a reusable editor task. Bind gripper, object and
-   destination by identity. Measure contact, release and settling across resets.
+1. Manipulation. The first editor goal binds the arm, object and destination by ID.
+   Keep the goal relative to the destination and independent of color. Separate reset
+   ranges from the immutable start and keep a dedicated evaluation stream. Next,
+   benchmark placement against the uncorrected script across layouts and containers,
+   then extend the grasp planner to rotated instances and additional geometries.
 2. Sensors. Move from one calibrated wrist observation to continuous visual tracking. Add depth,
    force and tactile observations, data export and randomized lighting and materials.
 3. Learning. Extend the joint-feedback RL baseline to per-world resets and independent
