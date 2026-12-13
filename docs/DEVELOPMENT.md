@@ -93,3 +93,82 @@ cubix import-lerobot /path/to/local/dataset --episode 0 --output episode-0.npz
 The dataset root must contain meta/info.json and data/. The adapter preserves source
 metadata, frame indices, timestamps, state and action vectors. It refuses to overwrite
 an existing output. See [LeRobotDataset v3](https://huggingface.co/docs/lerobot/lerobot-dataset-v3).
+
+## Native development
+
+Run from the checkout in Bash. The tested build uses arm64 macOS 27.2.1,
+Swift 6.4.2 Command Line Tools, uv, Python 3.12 during assembly, and Git.
+The native bundle targets macOS 27.2. The older Python workflow above remains available.
+
+```bash
+./scripts/build-app.sh
+./scripts/build-runtime.sh
+./scripts/check-swift.sh
+.build/release/RuntimeChecks ".build/Cubix Studio.app/Contents/Resources/tabletop" | .venv/bin/python tests/check_ik.py
+source scripts/setup.sh
+python -m pytest -q
+ruff check cubix tests scripts
+export SCENE="/path/to/saved SO-101 scene"
+export LOCK="$STEEL_METAL_PATH/Tools/gpu_lock.sh"
+mkdir -p runs
+trial=$(mktemp -d "$PWD/runs/native.XXXXXX")
+"$LOCK" .build/cubix-native train "$SCENE" "$trial/Imitation.safetensors" 4
+"$LOCK" .build/cubix-native evaluate "$SCENE" "$trial/Imitation.safetensors" 4
+"$LOCK" python tests/check_native.py "$SCENE"
+Benchmarks/run.sh native
+```
+
+If using the SDK only, set STEEL_METAL_PATH and STEEL_METAL_RESOURCES
+to the pinned checkout and its Viewer/.build/release folder. Set
+CUBIX_RUNTIME_LIB to override the checkout-relative dylib. The CLI uses
+a deterministic diagonal grid in examples/so101.json's limits. Training
+and evaluation on this grid test reload, not generalization.
+
+```python
+import os
+import cubix
+
+with cubix.make("JointReach", scene=os.environ["SCENE"], num_envs=4,
+                device="metal", seed=42) as env:
+    q = env.reset()
+    for _ in range(env.task.horizon):
+        actions = env.task.expert(q, env.goals)  # replace with your policy
+        q, reward, terminated, truncated, info = env.step(actions)
+    print(info["success"])
+```
+
+q, goals and absolute commands are C-order Float32 [worlds,joints] in
+radians, in task file order. The wrapper packs noncontiguous input, borrows
+it synchronously, then returns independent NumPy arrays. Do not mutate
+inputs during a call. The C ABI receives aligned Float32 pointers plus
+element count. Status 1 means size mismatch, 2 means step/reset failure.
+Use one owner per handle and close once. Python close is idempotent.
+Reward is negative mean absolute joint error per world. Boolean terminated
+is true on the last frame, truncated stays false. Success requires the
+final hold. Reset all worlds together before another step. This interface
+supports JointReach only. World counts other than 1 and 4 need their own
+hardware checks.
+
+### Build details
+
+[MLX Swift](https://github.com/ml-explore/mlx-swift/tree/0.32.3) documents
+the standalone shader build restriction. scripts/mlx.sh checks out the pinned
+Swift API and mlx-c, uses the SwiftPM manifest in scripts/Bindings.swift,
+and links Apple's existing 0.32.5 C++ runtime and metallib. Two build-local
+C++ calls supply new optional global-scale and attention-window defaults.
+The wheel on this machine requires macOS 27.0. Changing versions requires
+rechecking the C signatures and running the policy checks. SwiftPM's
+`--build-system native` is deprecated. No Xcode GUI, Python interpreter,
+absolute framework path or network is required to run a built app's
+native workloads. Build downloads still require network on an empty cache.
+
+### Local packaging
+
+`./scripts/build-dmg.sh` packages the current build and an Applications
+link into an ignored, timestamped image and verifies it with hdiutil.
+Build the latest app first. This is a local engineering build. Before
+a public release audit redistribution of every renderer dependency, mesh,
+shader and library. With explicit release authorization, use a Developer
+ID to sign nested libraries then the bundle with the hardened runtime,
+verify the signature and Gatekeeper assessment, sign the DMG, submit
+with notarytool, staple the ticket and test on a clean machine.

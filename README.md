@@ -31,6 +31,25 @@ the grasp holds. You can inspect and save failures too.
 
 ## Quick start
 
+### Native Studio preview
+
+On an Apple silicon Mac with macOS 27.2, Swift 6.4 Command Line Tools
+and uv, build once from this checkout and launch the app directly.
+
+```bash
+./scripts/build-app.sh
+open ".build/Cubix Studio.app"
+```
+
+The build uses Python. The built app opens without it. Build a scene,
+select a task, record an episode and train or evaluate locally. Reading
+old NPZ demonstrations and exporting LeRobot datasets use the optional
+Python environment. The command launchers prefer the app once built.
+Set `CUBIX_LEGACY=1` to run the original workflow.
+[Compatibility and checks](docs/MIGRATION.md) · [Headless use](docs/DEVELOPMENT.md#native-development)
+
+### Original workflow
+
 Use an Apple silicon Mac with macOS 14+, recent Xcode Command Line Tools and
 [uv](https://docs.astral.sh/uv/). If needed, first run `xcode-select --install` and
 install uv with `brew install uv`. Open Terminal in a native arm64 session.

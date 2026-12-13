@@ -1,5 +1,33 @@
 # Cubix Studio
 
+## Native preview
+
+Run `./scripts/build-app.sh` and `open ".build/Cubix Studio.app"`.
+The menu's Settings dialog sets the default world count for the next
+launch. The editor, Task, Demonstrate, Train and Evaluate share the
+original views. Native projects in the checkout use `runs/studio/projects`.
+A moved app uses `~/Library/Application Support/Cubix/runs/studio`.
+The Scene library and CUBIX_SCENES override are unchanged. To move a
+project, copy the entire UUID folder, including experiments and cameras,
+into the new projects directory. Keep a backup. Reopen from Training projects.
+
+New native demonstrations are safetensors with an optional adjacent
+H.264 movie. MLX Swift reads the raw pooled RGB features from the
+tensors. If the checkout converter is available, Studio also writes the
+LeRobot and NPZ demonstration. A standalone app retains the native files
+without exporting. Set `CUBIX_NO_PYTHON=1` to disable conversion or
+`CUBIX_PYTHON` to the absolute interpreter in an environment with Cubix
+installed. Enable `CUBIX_EXPORT_NPZ=1` to convert extra diagnostic arrays.
+The placement preset uses a native calibrated arm planner and a NumPy-compatible
+reset stream. SciPy references below describe the original workflow.
+Native training writes the same policy filenames and preserves the
+previous native training checkpoint in an experiment history folder.
+Evaluation logs represent the latest trial.
+
+[Migration coverage](MIGRATION.md) · [Native hardware checks](../tests/native.sh)
+
+## Original workflow
+
 Start with `"./Cubix Studio.command"` in the checkout. The default window is a Steel scene
 editor. **Tabletop demo** opens a separate calibrated pick-and-place example. Switching
 back preserves the editor document.

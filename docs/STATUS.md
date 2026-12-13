@@ -4,6 +4,30 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Native preview
+
+M1, macOS 27.2.1, Steel 0b8ca0e. See the [migration checklist](MIGRATION.md),
+[build](DEVELOPMENT.md#native-development) and [measurements](PERFORMANCE.md).
+Built the arm64 app, CLI and C ABI. hdiutil verified a local DMG. The original
+viewer bridge rebuilt and 56 Python tests passed. RuntimeChecks passed the
+custom hold controller, ordered pose near miss, BGRA padding and NumPy reset
+examples. The Swift and Python image paths matched all 1728 features of
+one recorded wrist frame. Imitation, RL and RGB matched six commands over
+60 recorded steps each. Four-world CLI training and reload reached 4/4
+on the same goals. The SDK passed one and four worlds including reset.
+
+During migration the native Studio check passed the face pull (47.8 mm),
+four-world imitation and RL, single-world replay (1/1 each) and task reload.
+The two-object search correctly failed (0/1). Live RGB plus joints passed
+1/1 on the demonstration layout with a different observer. Thirteen native
+episode arrays matched reference scores. The tabletop camera localized 16
+layouts with 0.129 mm mean error. The native single transfer passed and
+Python Steel evaluation of the estimates passed 16/16. Track XY corrected
+six times and passed. LeRobot exports aligned 60 and 248 decoded frames.
+With the SciPy adapter the tray passed 7/8 training trials and both evaluation
+layouts. The subsequent Swift planner matched 40 reference keyframe sets
+within 7.01e-8 rad. This alone does not establish contact parity.
+
 ## 2026-12-13 · Authored poses and live RGB
 
 Apple M1, pinned Steel 0b8ca0e. Run the three [authoring checks](STUDIO.md#integration-checks)
@@ -103,6 +127,10 @@ single-world evaluation and reopen steps. The default Studio window launched and
 closed automatically. 51 Python tests and Ruff passed.
 
 ## Next experiment
+
+Finish the remaining [native checks](MIGRATION.md#verification) first.
+Use disposable copies when comparing saved projects.
+
 
 Test pose scoring against actual support and near misses, then collect a successful
 manipulation demonstration. Compare RGB plus joints to joints alone with a held-out

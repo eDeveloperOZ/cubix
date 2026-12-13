@@ -22,6 +22,13 @@ on the same physics timestep, joint order, training code and success rule.
 
 ## Decisions
 
+- Swift owns Studio, projects, simulation control and MLX jobs. Keep
+  the runtime usable without AppKit. Python is the optional research
+  client, reference workflow and specialty file converter. Maintain
+  compatibility using recorded inputs and shared simulation checks.
+  [Architecture](ARCHITECTURE.md) and [migration checklist](MIGRATION.md).
+
+
 - Cubix is an independent package. Keep Steel Metal as the physics and rendering dependency.
   An upstream integration could move this package into Steel with the same module boundaries.
   Keep learning dependencies out of the solver. Maintain a single implementation.
