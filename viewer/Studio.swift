@@ -20,12 +20,12 @@ struct StudioConfig: Decodable {
     let lift_m, hold_s, settle_s: Double
 }
 
-struct Reply: Decodable {
-    let action: [[Float]]?
-    let message, path: String?
-    let success, above_bowl_at_release, settled: Bool?
-    let peak_mm: Double?
-    let bilateral_frames: Int?
+struct Reply: Codable {
+    var action: [[Float]]?
+    var message, path: String?
+    var success, above_bowl_at_release, settled: Bool?
+    var peak_mm: Double?
+    var bilateral_frames: Int?
 }
 
 @MainActor
@@ -47,7 +47,11 @@ final class Studio: ObservableObject {
     var calibrationTimer: Timer?
     private var sensor: HeadlessCapture?
     private var captured = false
-    private var planned = [Int]()
+    #if NATIVE
+    let transfer: Transfer
+    private var video: Recording?
+    #endif
+    var planned = [Int]()
     @Published var corrections = 0
     @Published var message = ""
     @Published var picture: CGImage?
@@ -71,6 +75,11 @@ final class Studio: ObservableObject {
         self.callback = callback
         config = try JSONDecoder().decode(StudioConfig.self, from: Data(contentsOf: folder.appendingPathComponent("config.json")))
         scene = URL(fileURLWithPath: config.scene)
+        #if NATIVE
+        transfer = try Transfer(folder:scene.deletingLastPathComponent(),
+            run:URL(fileURLWithPath:config.projects).deletingLastPathComponent(),low:config.low,high:config.high)
+        try FileManager.default.createDirectory(at:transfer.run,withIntermediateDirectories:true)
+        #endif
         trained = config.trained
         calibrated = config.calibrated
         if trained {
@@ -105,6 +114,27 @@ final class Studio: ObservableObject {
     }
 
     private func request(_ op: String) throws -> Reply {
+        #if NATIVE
+        if op == "score" {
+            try video?.finish()
+            let result = try transferResult(xyz:xyz,flags:flags)
+            var data = try JSONSerialization.jsonObject(with:JSONEncoder().encode(result)) as! [String:Any]
+            data["mm"] = mm
+            data["model"] = model
+            data["corrections"] = corrections
+            try JSONSerialization.data(withJSONObject:data).write(to:transfer.run.appendingPathComponent("latest.json"),options:.atomic)
+            return result
+        }
+        if op == "export" {
+            guard let adapter = Adapter() else { throw ViewerError.load("LeRobot export requires the optional Python adapter") }
+            let url = transfer.run.appendingPathComponent("datasets/"+UUID().uuidString)
+            let episode: [String:Any] = ["q":q,"action":driver.trace.action,"position":xyz,"demo":demo]
+            _ = try adapter.call(["tabletop",scene.deletingLastPathComponent().path,url.path,video?.url.path ?? ""],
+                                  payload:JSONSerialization.data(withJSONObject:episode))
+            return Reply(message:"Saved "+url.lastPathComponent,path:url.path)
+        }
+        return try transferRequest(op)
+        #else
         var input: [String: Any] = ["op": op, "mm": mm, "model": model, "demo": demo]
         if op == "retarget" { input["mm"] = planned }
         input["video"] = captured
@@ -120,6 +150,7 @@ final class Studio: ObservableObject {
         let reply = try JSONDecoder().decode(Reply.self, from: Data(contentsOf: folder.appendingPathComponent("output.json")))
         guard code == 0 else { throw ViewerError.load(reply.message ?? "Studio request failed") }
         return reply
+        #endif
     }
 
     func train() throws {
@@ -150,7 +181,17 @@ final class Studio: ObservableObject {
         try camera.apply(sensor.stage, session: session)
         let rgb = try sensor.render()
         guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
+        #if NATIVE
+        if file.hasPrefix("wrist-") { try video?.append(rgb.pixels,step:frame) }
+        else {
+            let point = try Transfer.centroid(rgb.pixels)
+            if file.hasPrefix("grid-") { transfer.calibration.append(point) }
+            else if file.hasPrefix("test-") { transfer.validation.append(point) }
+            else { transfer.live = point }
+        }
+        #else
         try Data(rgb.pixels).write(to: folder.appendingPathComponent(file + ".bgra"))
+        #endif
     }
 
     private func calibrationImage(_ i: Int) throws {
@@ -173,6 +214,10 @@ final class Studio: ObservableObject {
     // Yield to the UI between renders. Integration checks step the same operations synchronously.
     func calibrate(timed: Bool = false) throws {
         guard !fitting else { return }
+        #if NATIVE
+        transfer.calibration = []
+        transfer.validation = []
+        #endif
         fitting = true
         let original = mm
         if !timed {
@@ -235,6 +280,9 @@ final class Studio: ObservableObject {
 
     func reset(play: Bool = false, timed: Bool = true) throws {
         stop()
+        #if NATIVE
+        video = nil
+        #endif
         captured = false
         planned = mm
         corrections = 0
@@ -246,6 +294,9 @@ final class Studio: ObservableObject {
         result = nil
         saved = nil
         message = model == "Demo" ? "Fixed script · use Train to adapt to new positions" : "Ready for a new transfer"
+        #if NATIVE
+        video = play && recordVideo ? try Recording(url:folder.appendingPathComponent(UUID().uuidString+".mp4"),fps:config.fps) : nil
+        #endif
         let actions = play ? try request("plan").action ?? [] : []
         guard !play || (!actions.isEmpty && actions.allSatisfy({ $0.count == config.joints.count })) else {
             throw ViewerError.load("Invalid targets")

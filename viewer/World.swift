@@ -164,10 +164,6 @@ final class World: ObservableObject {
             case "rgbTrain":
                 guard let camera = payload["camera"] as? String else { throw ViewerError.load("Missing camera") }
                 reply = try session.fit(camera:camera) { _ in }
-            case "rgbLoad","start":
-                reply = try session.start(operation,method:operation == "Evaluate" ? selected : method,
-                    round:round,initial:states.first ?? [],count:operation == "Train" ? worlds : 1,
-                    vary:varyEvaluation,manual:manual)
             default: throw ViewerError.load("Unsupported operation "+op)
             }
         }
@@ -209,7 +205,7 @@ final class World: ObservableObject {
         running = true
         busy = true
         status = "Processing episode…"
-        job = Task.detached(priority:.userInitiated) { [weak self] in
+        job = Task.detached(priority:.userInitiated) { [self] in
             do {
                 let result = try work { step in
                     try Task.checkCancellation()
@@ -221,17 +217,17 @@ final class World: ObservableObject {
                 }
                 try Task.checkCancellation()
                 await MainActor.run {
-                    guard let self, !Task.isCancelled else { return }
+                    if Task.isCancelled { self.job = nil; self.busy = false; self.stop(); return }
                     self.busy = false
                     self.job = nil
                     self.attempt { try next(result) }
                 }
             } catch {
                 await MainActor.run {
-                    self?.busy = false
-                    self?.job = nil
-                    self?.stop()
-                    if !(error is CancellationError) { self?.issue = String(describing:error) }
+                    self.busy = false
+                    self.job = nil
+                    self.stop()
+                    if !(error is CancellationError) { self.issue = String(describing:error) }
                 }
             }
         }
@@ -404,6 +400,23 @@ final class World: ObservableObject {
         round += 1
         trajectory = []
         samples = []
+        #if NATIVE
+        guard let experiment else { throw ViewerError.load("Missing project") }
+        let needsPlan = task.placement != nil && !visualRun
+        if !needsPlan {
+            try preview(count, shifts: task.placement != nil ? [[0,0,0,0]] : nil)
+        }
+        let initial = needsPlan ? [] : try observe()
+        let selectedMethod = operation == "Evaluate" ? selected : method
+        let manual = self.manual, vary = varyEvaluation, round = self.round, kind = operation
+        let prepare = {
+            try experiment.start(kind,method:selectedMethod,round:round,initial:initial,count:count,
+                                 vary:vary,manual:manual)
+        }
+        if interactive {
+            background { _ in try prepare() } then: { try self.install($0,count:count) }
+        } else { try install(prepare(),count:count) }
+        #else
         if task.placement != nil && !visualRun {
             let reply = try request("start", ["kind": operation, "worlds": count, "round": round,
                 "policy": selected, "vary": varyEvaluation, "manual": manual])
@@ -423,6 +436,38 @@ final class World: ObservableObject {
             guard let camera = reply.camera else { throw ViewerError.load("Missing training camera") }
             try selectCamera(camera)
         }
+        try startSensors()
+        try startLegacyPolicy()
+        #endif
+    }
+
+    #if NATIVE
+    private func install(_ reply: WorldReply, count: Int) throws {
+        accept(reply)
+        if task.placement != nil && !visualRun {
+            guard let shifts = reply.shifts, shifts.count == count, shifts.allSatisfy({ $0.count == 4 }) else {
+                throw ViewerError.load("Invalid placement shifts")
+            }
+            try preview(count, shifts: shifts)
+        }
+        if let probe, let session { samples = [try probe.sample(session.bodyPoses())] }
+        if visualRun {
+            guard let camera = reply.camera else { throw ViewerError.load("Missing camera") }
+            try selectCamera(camera)
+        }
+        if let plan = reply.plan {
+            guard plan.count == task.horizon else { throw ViewerError.load("Invalid plan") }
+            trajectory = plan
+        }
+        try startSensors()
+        if capture != nil && !visualRun, let experiment {
+            experiment.recording = try Recording(url:folder.appendingPathComponent(UUID().uuidString+".mp4"),fps:experiment.fps)
+        }
+        running = true
+    }
+    #endif
+
+    private func startSensors() throws {
         sensor = nil
         if (recordRGB && operation == "Demonstrate") || visualRun, let session {
             feed = cameraID
@@ -435,6 +480,10 @@ final class World: ObservableObject {
         states = [try observe()]
         actions = []
         if let objectProbe, let session { samples = [objectProbe.sample(session.bodyPoses())] }
+    }
+
+    #if !NATIVE
+    private func startLegacyPolicy() throws {
         if task.placement == nil && !visualRun {
             let reply = try request("start", ["kind": operation, "method": method, "worlds": n,
                                    "round":round, "policy":selected, "manual":manual, "initial":states[0]])
@@ -443,13 +492,9 @@ final class World: ObservableObject {
                 trajectory = plan
             }
         }
-        #if NATIVE
-        if capture != nil && !visualRun, let experiment {
-            experiment.recording = try Recording(url:folder.appendingPathComponent(UUID().uuidString+".mp4"),fps:experiment.fps)
-        }
-        #endif
         running = true
     }
+    #endif
 
     func tick() throws {
         guard running, let driver, let stage else { return }
@@ -535,9 +580,9 @@ final class World: ObservableObject {
 
     private func complete(_ report: WorldReply, more: Bool) throws {
         accept(report)
-            successes = report.success ?? 0
-            if more { try startRound() }
-            else { stop(); if operation == "Train" { selected = task.objects != nil ? "Trajectory" : task.placement == nil ? method : "Placement" } }
+        successes = report.success ?? 0
+        if more { try startRound() }
+        else { stop(); if operation == "Train" { selected = task.objects != nil ? "Trajectory" : task.placement == nil ? method : "Placement" } }
     }
 }
 

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
+if [[ ${1:-} == native ]]; then export CUBIX_NATIVE_BUILD=1; fi
+mkdir -p runs
 source scripts/setup.sh
 export CUBIX_BENCH=1
 entry=(cubix studio)

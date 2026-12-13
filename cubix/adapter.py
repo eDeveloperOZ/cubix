@@ -81,6 +81,24 @@ def convert(file):
 def main(operation, *paths):
     if operation == "plan":
         print(json.dumps(plan(*map(Path, paths)), allow_nan=False))
+    elif operation == "tabletop":
+        from .recording import export
+
+        folder, dest, video = paths
+        data = json.load(sys.stdin)
+        root = Path(dest)
+        result = json.loads((root.parent.parent / "latest.json").read_text())
+        export(
+            root,
+            json.loads((Path(folder) / "task.json").read_text()),
+            np.array(data["q"], dtype="f")[:, None],
+            np.array(data["action"], dtype="f")[:, None],
+            np.array(data["position"], dtype="f")[:, None],
+            [result["success"]],
+            video=Path(video) if video else None,
+        )
+        result["script_index"] = data["demo"] if result["model"] == "Demo" else None
+        (root / "meta/cubix.json").write_text(json.dumps(result))
     elif operation == "convert":
         convert(Path(paths[0]))
     elif operation == "import":
