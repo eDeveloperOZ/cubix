@@ -204,7 +204,7 @@ def main():
         return export_run(args.example, args.run, args.output)
     if args.command == "tabletop":
         import os
-        from .tabletop import experiment, capture_index, source_id
+        from .tabletop import capture_index, experiment as tabletop_experiment, source_id
         from .viewer import launch
 
         if (
@@ -215,7 +215,7 @@ def main():
         ):
             parser.error("Use --wrist with view or --capture with check")
         if args.operation == "run":
-            report = experiment(args.example, args.run)
+            report = tabletop_experiment(args.example, args.run)
             if not all(row["success"] for split in report.values() for row in split):
                 raise SystemExit("Some transfers failed. See results.json")
             return
