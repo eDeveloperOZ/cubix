@@ -263,3 +263,17 @@ shader and library. With explicit release authorization, use a Developer
 ID to sign nested libraries then the bundle with the hardened runtime,
 verify the signature and Gatekeeper assessment, sign the DMG, submit
 with notarytool, staple the ticket and test on a clean machine.
+
+
+## Native workspace acceptance
+
+After building Studio run `./tests/workspace.sh` from the same build
+environment. Each app process acquires Steel's shared GPU lock. The test uses
+a new folder under `runs`, an isolated scene library and no Python adapter.
+It records a joint episode, trains a short imitation model, reopens it in
+another process, evaluates it, changes the instruction and replays the
+original. It also checks a scene revision, a working copy, legacy import,
+Save As, mismatch rejection, menu shortcuts and launch motion selection.
+Use `./tests/workspace.sh --screens` on a visible macOS 14.4+ desktop for
+window captures. This explicitly exercises both animation panels without
+writing the first-launch setting. Normal automated launches skip them.

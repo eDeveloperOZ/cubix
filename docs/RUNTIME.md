@@ -67,6 +67,24 @@ order and task configuration. It does not contain a Studio experiment.
    The Python JointReach wrapper adds seeded goals, per-step reward, hold
    and termination. The C API returns state only.
 
+## Studio project storage
+
+The native workspace owns the document and routes commands from SwiftUI.
+`WorkspaceIndex` stores the versioned manifest, active scene UUID, ordered
+scene UUIDs, view, selection and any unfinished empty object goal. This
+manifest lives above `Scenes/<UUID>`. Each scene folder remains a v1 project.
+The existing `Project` digest and `NativeExperiment.load` validation stay in
+force. Task text changes select another experiment directory. The navigator
+indexes models and recording counts across those directories and their
+checkpoint histories. Counts describe the recordings in that task folder.
+
+Review copies the authored scene and selected experiment into the current
+process's scratch directory before configuring the task and loading weights.
+Playback can write evaluation logs only there. A working copy wraps that
+scene in a new project. Save As copies the entire workspace. Copy operations
+are synchronous and need local storage for the files. Keep projects
+self-contained without symbolic links and use one writer at a time.
+
 ## Inside Studio
 
 The editor is compiled into Studio because the pinned Steel editor uses

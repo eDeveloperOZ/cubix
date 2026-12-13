@@ -4,6 +4,31 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Unified native workspace
+
+Product branch based on 56210c4, native app 51a08c4. Apple M1, macOS
+27.2.1, Swift 6.4.2 CLT, Steel 0b8ca0e. See the [Studio guide](STUDIO.md),
+[storage contract](RUNTIME.md#studio-project-storage) and
+[workspace check](DEVELOPMENT.md#native-workspace-acceptance).
+
+- Built with `./scripts/build-runtime.sh` and `./scripts/build-app.sh`.
+  `python -m pytest -q` passed 61 tests. `./tests/native.sh` passed on
+  the initial integrated development build, including camera, placement,
+  cancellation and standalone checks. `./scripts/check-swift.sh` and
+  `./tests/workspace.sh --screens` passed on the final product build.
+- In two separate processes with the adapter disabled, a fresh SO-101
+  template recorded one joint reach episode and fit behavior cloning on
+  300 samples. Reopened playback and read-only playback after rewording
+  each scored 1/1 with reward 0.99552304. A checkpoint from another task
+  was rejected. Save As, a scene revision, an independent working copy
+  and legacy-folder import preserved the source files under test.
+- Checked the 1152 × 720 content layout, five mode shortcuts, New, Save,
+  both launch panels, reduced-motion decision and automated-run bypass.
+  No system accessibility settings were changed. The score is a workflow
+  regression check for joint reach. General manipulation remains open.
+- Next action is a product review. The second machine macOS 14 check is
+  pending. The new workspace has not been packaged or published.
+
 ## 2026-12-13 · Native integration
 
 M1, macOS 27.2.1, Swift 6.4.2 CLT, Steel 0b8ca0e. Use

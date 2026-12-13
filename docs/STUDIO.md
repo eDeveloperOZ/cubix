@@ -1,15 +1,41 @@
 # Cubix Studio
 
-## Native preview
+## Native workspace
 
-Run `./scripts/build-app.sh` and `open ".build/Cubix Studio.app"`.
-The menu's Settings dialog sets the default world count for the next
-launch. The editor, Task, Demonstrate, Train and Evaluate share the
-original views. Native projects in the checkout use `runs/studio/projects`.
-A moved app uses `~/Library/Application Support/Cubix/runs/studio`.
-The Scene library and CUBIX_SCENES override are unchanged. To move a
-project, copy the entire UUID folder, including experiments and cameras,
-into the new projects directory. Keep a backup. Reopen from Training projects.
+Build Studio with `./scripts/build-app.sh`. In an isolated product checkout
+use `CUBIX_CACHE="$PWD/.build/product" ./scripts/build-app.sh` and then
+`"./Cubix Product.command"` from the repository root. This launcher uses
+the local Swift binary and holds the shared Steel GPU lock for the lifetime
+of the window. Close Studio before running another Metal test. On first
+launch use **Skip**, Escape or Space to go straight to the editor. Reduce
+Motion suppresses both the introduction and the shorter loading animation.
+
+- Start with the empty floor or choose **SO-101 template**. Use **+** in
+  the hierarchy to add objects or robots. Select an item, edit its position
+  in metres, and apply changes before switching modes. The optional
+  **Tabletop demo** keeps its separate controller and example data.
+- Use ⌘1 through ⌘5 for Build, Task, Demonstrate, Train and Evaluate.
+  Drag the panel dividers or toggle the panels with ⌘0 and ⌥⌘0.
+  In Build press Space for physics, then Space to pause, → to step,
+  R to reset, C to reset the camera and **Stop** to return to editing.
+- Use ⌘N for a new project, ⌘S to save, ⇧⌘S to save a separate folder,
+  and ⌘O to open a folder. The project menu lists recent projects.
+  Entering Task saves the scene. An unnamed project gets its own folder
+  under `runs/studio/Workspaces`. A moved app uses the same layout under
+  `~/Library/Application Support/Cubix`. Settings sets the next launch's
+  default world count.
+- To move a project, copy its entire folder including `Workspace.json`
+  and `Scenes`. Opening a standalone Steel editor scene or an older UUID
+  project creates a separate copy. **Export Steel Scene** exports editable
+  geometry only. Use **Save Project As** to include the experiments.
+- Try **Task → Joint reach**, record a scripted episode in Demonstrate,
+  train with behavior cloning, then open Evaluate. Change the instruction
+  in Task and return to Evaluate. The previous model stays in the left
+  panel under its original scene version, task ID and instruction.
+  Select it to review and run it read-only. **Current project** returns
+  to the working version. **Create working copy** opens a separate project
+  based on that experiment. The model list also includes archived weights
+  from earlier training on the same task.
 
 New native demonstrations are safetensors with an optional adjacent
 H.264 movie. MLX Swift reads the raw pooled RGB features from the
@@ -23,7 +49,7 @@ reset stream. SciPy references below describe the original workflow.
 Native training writes the same policy filenames and preserves the
 previous native training checkpoint in an experiment history folder.
 Evaluation logs represent the latest trial. During an editor training job,
-use **Stop and discard partial episode** and wait for the job to stop
+use **Stop** and wait for the job to stop
 before switching modes. Cancellation is checked during optimizer updates.
 A converter already processing a finished episode may finish separately.
 The tabletop example still replaces its XY and wrist weights on retraining.
@@ -32,7 +58,7 @@ The tabletop example still replaces its XY and wrist weights on retraining.
 
 ## Original workflow
 
-Start with `"./Cubix Studio.command"` in the checkout. The default window is a Steel scene
+Start with `CUBIX_LEGACY=1 "./Cubix Studio.command"` in the checkout. The default window is a Steel scene
 editor. **Tabletop demo** opens a separate calibrated pick-and-place example. Switching
 back preserves the editor document.
 
