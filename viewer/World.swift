@@ -475,7 +475,11 @@ final class World: ObservableObject {
         if let probe, let session { samples = [try probe.sample(session.bodyPoses())] }
         if visualRun {
             guard let camera = reply.camera else { throw ViewerError.load("Missing camera") }
-            try selectCamera(camera)
+            if let expected = task.observation, camera != expected {
+                throw ViewerError.load("The policy and task use different RGB sensors.")
+            }
+            feed = camera
+            if navigateWorkspace == nil { try selectCamera(camera) }
         }
         if let plan = reply.plan {
             guard plan.count == task.horizon else { throw ViewerError.load("Invalid plan") }
@@ -497,7 +501,11 @@ final class World: ObservableObject {
         let recordingCamera = recordRGB ? cameraID : nil
         #endif
         if (recordingCamera != nil && operation == "Demonstrate") || visualRun, let session {
+            #if NATIVE
+            if !visualRun { feed = recordingCamera ?? "scene" }
+            #else
             feed = visualRun ? cameraID : recordingCamera ?? "scene"
+            #endif
             guard feed == "scene" || viewpoints.contains(where: { $0.id == feed }) else {
                 throw ViewerError.load("The selected RGB sensor is unavailable. Choose a sensor in Task.")
             }

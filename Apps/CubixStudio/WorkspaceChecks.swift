@@ -83,6 +83,9 @@ extension Workspace {
                 throw RuntimeError.invalid("Accepted incompatible scene")
             } catch is ViewerError {}
             print("Current and original layouts, empty draft, replay and compatibility checks passed")
+        case "rgbPair", "placementPair":
+            try verifyPair(rgb: command == "rgbPair")
+            return true
         case "training":
             try verifyTraining()
             return true
