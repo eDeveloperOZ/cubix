@@ -226,7 +226,11 @@ struct WorkspaceView: View {
 
     var footer: some View {
         HStack(spacing: 12) {
-            Text("Cubix Studio").fontWeight(.semibold)
+            Text("Cubix Studio · Review").fontWeight(.semibold)
+            if !editor.scene.contactSummary.isEmpty {
+                Text(editor.scene.contactSummary).foregroundStyle(Color.detail)
+                    .help("Saved collision geometry. Stock legacy assets use 4 arm shapes and 3.4 mm walls. Updated assets use 20 and 3.8 mm. Opening a scene keeps its geometry.")
+            }
             Divider().frame(height: 14)
             if desk.loading { ProgressView().controlSize(.small) }
             Text(desk.loading ? "Loading robot…" : w.status).lineLimit(1).truncationMode(.tail).help(w.status)

@@ -17,9 +17,9 @@ extension EditorScene {
                 source.catalogSource == item.catalogSource, source.support == item.support,
                 source.model.bodies.map(\.name) == item.model.bodies.map(\.name),
                 source.model.joints.map(\.name) == item.model.joints.map(\.name),
-                source.model.shapes.count == item.model.shapes.count
+                source.model.sameContacts(as: item.model)
             else {
-                throw ViewerError.load("Restore the original objects, sizes and supports before testing this layout.")
+                throw ViewerError.load("Restore the original objects, collision shapes, sizes and supports before testing this layout.")
             }
             if item.position == source.position && item.rotationDegrees == source.rotationDegrees { continue }
             guard source.kind == .object, source.fixedBase != true, source.model.bodies.count == 1,

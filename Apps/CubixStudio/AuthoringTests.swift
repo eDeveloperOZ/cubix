@@ -85,7 +85,15 @@ extension Workspace {
 
 extension Workspace {
     func verifyPoseEditing(_ mode: String) throws {
-        template()
+        let legacy = mode == "legacyGeometry"
+        let fixture = base.appendingPathComponent("Legacy")
+        let before = legacy ? try snapshotFiles(fixture) : [:]
+        if legacy { try load(fixture) } else { template() }
+        let profile = editor.scene.contactSummary
+        print("Contacts", profile)
+        guard profile.contains(legacy ? "4 shapes" : "20 shapes"), profile.contains(legacy ? "3.4 mm" : "3.8 mm") else {
+            throw ViewerError.load("Unexpected contact assets")
+        }
         let w = world
         guard let cube = editor.scene.entities.first(where: { $0.boxSize != nil }),
             let bowl = editor.scene.entities.first(where: { $0.receptacle })
@@ -204,6 +212,19 @@ extension Workspace {
         try w.showTarget(true)
         print("Stack on rotated bowl (mm)", top.position * 1000, "Start preserved")
         try w.selectGoal(cube.id)
+        if legacy {
+            guard try snapshotFiles(fixture) == before, editor.scene.contactSummary == profile else {
+                throw ViewerError.load("Legacy assets changed")
+            }
+        }
+        var altered = w.scene.entities
+        let b = altered.firstIndex(where: { $0.id == bowl.id })!
+        let j = altered[b].model.shapes.firstIndex(where: { $0.name == "bowl_wall_0" })!
+        altered[b].model.shapes[j].geometry = .box(halfExtents: SIMD3(0.002, 0.01, 0.02))
+        do {
+            _ = try w.scene.applyingStartPoses(from: EditorScene(entities: altered))
+            throw RuntimeError.invalid("Accepted changed bowl dimensions")
+        } catch is ViewerError {}
     }
 }
 

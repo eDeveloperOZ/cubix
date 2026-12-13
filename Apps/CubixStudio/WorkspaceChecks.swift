@@ -92,9 +92,9 @@ extension Workspace {
             try world.showTarget(true)
             try world.selectGoal(world.cubes.first?.id)
             return false
-        case "geometry","goalUI","prop","cameraUI":
+        case "geometry","legacyGeometry","goalUI","prop","cameraUI":
             try verifyPoseEditing(command)
-            return command == "geometry"
+            return command == "geometry" || command == "legacyGeometry"
         case "cameras":
             try verifyCameras()
             return true

@@ -13,6 +13,9 @@ for mode in "$@"; do
     dir="$trial/$mode"
     mkdir "$dir"
     touch "$dir/.workspace-test"
+    if [[ "$mode" == legacyGeometry ]]; then
+        cp -R "${CUBIX_LEGACY_FIXTURE:?Supply a disposable stock legacy scene}" "$dir/Legacy"
+    fi
     CUBIX_NO_PYTHON=1 CUBIX_SCENES="$trial/Scenes" CUBIX_WORKSPACE_CHECK="$mode" CUBIX_QUIT_AFTER=7 \
         "$STEEL_METAL_PATH/Tools/gpu_lock.sh" "$app" --run "$dir"
     case "$mode" in
