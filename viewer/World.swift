@@ -341,15 +341,18 @@ final class World: ObservableObject {
 
     func tick() throws {
         guard running, let driver, let stage else { return }
+        let began = Timing.now
         if let capture, let session {
             let poses = session.bodyPoses()
             try capture.stage.player.renderScene.update(poses: poses)
             try sensor?.apply(capture.stage, poses: poses)
             let rgb = try capture.render()
             guard rgb.bytesPerRow == 640 * 4 else { throw ViewerError.load("Unexpected row stride") }
+            Timing.record("render", since: began)
             let name = visualRun ? "live.bgra" : "\(feed)-\(step).bgra"
             try Data(rgb.pixels).write(to: folder.appendingPathComponent(name))
         }
+        let decision = Timing.now
         let targets: [[Float]]
         if visualRun {
             guard let proposed = try request("rgbAct", ["q":states[step]]).targets else { throw ViewerError.load("Missing RGB action") }
@@ -365,6 +368,8 @@ final class World: ObservableObject {
         guard targets.count == n, targets.allSatisfy({ $0.count == joints.count && $0.allSatisfy(\.isFinite) }) else {
             throw ViewerError.load("Invalid batch action")
         }
+        Timing.record("policy", since: decision)
+        let physics = Timing.now
         driver.targets = targets
         stage.player.stepOnce()
         stage.player.advance(wallSeconds: 0)
@@ -373,8 +378,11 @@ final class World: ObservableObject {
         states.append(try observe())
         if let probe, let session { samples.append(try probe.sample(session.bodyPoses())) }
         if let objectProbe, let session { samples.append(objectProbe.sample(session.bodyPoses())) }
+        Timing.record("physics", since: physics)
+        Timing.record("tick", since: began)
         step += 1
         if step == task.horizon {
+            if Timing.enabled { print(operation, n, visualRun, round); Timing.report() }
             let more = operation == "Train" && (method == "RL" || task.kind != .joints) && round < rounds
             let report = try request("finish", ["camera":feed,"samples":samples,"q":states,"action":actions,"last": !more, "video":capture != nil])
             successes = report.success ?? 0
