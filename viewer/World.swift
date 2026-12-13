@@ -58,6 +58,7 @@ struct WorldReply: Decodable {
     var episodes: Int?
     var camera: String?
     var success: Int?
+    var meanReward: Float?
 }
 
 struct Goal: Codable {
@@ -78,6 +79,7 @@ final class World: ObservableObject {
     var experiment: NativeExperiment?
     var navigateWorkspace: ((String) throws -> Void)?
     var saveWorkspace: (() throws -> Void)?
+    var didEvaluate: ((Int, Float) -> Void)?
     @Published var inputCamera = "scene"
     @Published var goalSelection: UUID?
     @Published var unappliedProp = false
@@ -613,6 +615,11 @@ final class World: ObservableObject {
     private func complete(_ report: WorldReply, more: Bool) throws {
         accept(report)
         successes = report.success ?? 0
+        #if NATIVE
+        if operation == "Evaluate", let passed = report.success, let reward = report.meanReward {
+            didEvaluate?(passed, reward)
+        }
+        #endif
         if more { try startRound() }
         else { stop(); if operation == "Train" { selected = task.objects != nil ? "Trajectory" : task.placement == nil ? method : "Placement" } }
     }

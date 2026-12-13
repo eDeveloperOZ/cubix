@@ -146,7 +146,7 @@ struct WorldOptions: View {
             if w.policies.isEmpty {
                 Text("Train a policy for this scene and goal to run an evaluation.")
             } else {
-                Picker("Policy", selection: $w.selected) {
+                Picker("Controller", selection: $w.selected) {
                     ForEach(w.policies, id: \.self) { Text($0).tag($0) }
                 }
                 if w.task.placement != nil && w.selected != "RGB" {
@@ -155,7 +155,7 @@ struct WorldOptions: View {
                 } else {
                     Text("A fresh simulation of the saved start. Success is measured against the task.")
                 }
-                launch("▶  Play policy")
+                launch(w.selected == "Trajectory" ? "▶  Play trajectory" : "▶  Play policy")
             }
         }
     }

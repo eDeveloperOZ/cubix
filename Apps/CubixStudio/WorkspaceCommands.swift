@@ -35,6 +35,7 @@ extension Workspace: NSMenuItemValidation {
         if menuItem.action == #selector(selectMode(_:)) {
             return !example && !world.running && !loading && original == nil
         }
+        if menuItem.action == #selector(saveCopy) { return canEdit && !testingCurrentLayout }
         return canEdit && (menuItem.action != #selector(saveDocument) || original == nil)
     }
 

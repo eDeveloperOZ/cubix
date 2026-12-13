@@ -18,6 +18,8 @@ check() {
 check "$dir" motion
 check "$dir" create
 check "$dir" reopen
+check "$dir" layout
+if [[ ${1:-} == --headless ]]; then exit 0; fi
 check "$dir/ui" ui
 test -f "$dir/ui/ui-ok"
 if [[ ${1:-} == --screens ]]; then

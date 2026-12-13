@@ -56,6 +56,22 @@ The tabletop example still replaces its XY and wrist weights on retraining.
 
 [Migration coverage](MIGRATION.md) · [Native hardware checks](../tests/native.sh)
 
+## Test a saved controller after moving a prop
+
+1. Move a free object in Build, keeping its support, size, robot and other
+   assets unchanged. Open **Evaluate** even if the new goal is still empty.
+2. Under **Saved experiments**, choose **Test current layout** for an
+   earlier revision, then play. This overlays the current movable object poses
+   on a temporary copy of the original experiment. The task, robot, assets
+   and sensors come from that experiment. Object targets stay in world space.
+3. Choose **Replay original** on the same entry and play again. Compare the
+   two fixed starts by success and reward. The comparison excludes sampled
+   layouts and clears when you switch checkpoints or return to **Current project**.
+   Use **Create working copy** from the original to edit a separate project.
+
+A trajectory replays fixed commands. An RGB policy can react to a changed
+image. A successful training round alone cannot predict either replay.
+
 ## Build and Task authoring
 
 ### Cameras and observations

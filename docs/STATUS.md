@@ -4,6 +4,19 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-13 · Fixed-start comparison
+
+Adapted Evaluate from `9e7dc35` and `215663e` only. Added checkpoint-content
+checks for comparison, final layout validation and full source-file snapshots
+in tests. M1, macOS 27.2.1. With a separate `CUBIX_APP_DIR` and the shared
+lock, `./tests/authoring.sh training` passed. Identical trajectory commands
+passed at the original goal (reward 3.920) and missed after shifting the
+cube 35 mm (−0.095). `./tests/workspace.sh --headless` passed both imitation
+starts (0.996 each), blank draft, incompatible layout, mismatched task,
+fork and reopen checks. Source scene bytes and modification times stayed
+unchanged. Swift checks and 61 Python tests passed. Still open for this
+comparison path: RGB and placement runs, interactive review and macOS 14.
+
 ## 2026-12-13 · Train feedback
 
 M1, macOS 27.2.1. Separate app, shared GPU lock. `./tests/authoring.sh training`

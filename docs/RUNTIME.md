@@ -85,6 +85,13 @@ scene in a new project. Save As copies the entire workspace. Copy operations
 are synchronous and need local storage for the files. Keep projects
 self-contained without symbolic links and use one writer at a time.
 
+Empty object drafts can open Evaluate without configuring a run. Cross-revision
+review validates the staged checkpoint against its training scene and task
+before applying free-object poses in memory. A placement plan uses the new
+start. Save As and export are disabled for this temporary arrangement.
+Fixed-start scores are scoped to the selected record and SHA-256 of its
+staged weights. See [the walkthrough](STUDIO.md#test-a-saved-controller-after-moving-a-prop).
+
 ## Inside Studio
 
 The editor is compiled into Studio because the pinned Steel editor uses

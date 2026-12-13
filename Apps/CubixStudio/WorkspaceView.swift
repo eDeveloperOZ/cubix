@@ -219,8 +219,8 @@ struct WorkspaceView: View {
         }.disabled(desk.recent.isEmpty)
         Divider()
         Button("Save Project") { desk.save() }.disabled(desk.original != nil)
-        Button("Save Project As…") { desk.save(asCopy: true) }
-        Button("Export Steel Scene…") { desk.exportScene() }.disabled(editor.scene.isEmpty)
+        Button("Save Project As…") { desk.save(asCopy: true) }.disabled(desk.testingCurrentLayout)
+        Button("Export Steel Scene…") { desk.exportScene() }.disabled(editor.scene.isEmpty || desk.testingCurrentLayout)
         Button("Show in Finder") { NSWorkspace.shared.open(desk.location ?? w.projects) }
     }
 
@@ -379,18 +379,20 @@ struct WorkspaceView: View {
             group("Saved experiments")
             if desk.records.isEmpty { Text("No saved models yet.").foregroundStyle(.secondary).padding(8) }
             ForEach(desk.records) { record in
-                Button {
-                    desk.review(record)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(record.method, systemImage: "lock").fontWeight(.medium)
-                        Text(record.subtitle).font(.caption).foregroundStyle(Color.detail)
-                        Text(record.instruction).lineLimit(2).foregroundStyle(Color.detail)
-                    }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            desk.original?.id == record.id ? mode.tint.opacity(0.18) : .white.opacity(0.04),
-                            in: RoundedRectangle(cornerRadius: 7))
-                }.buttonStyle(.plain).disabled(blocked)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(record.method, systemImage: "lock").fontWeight(.medium)
+                    Text(record.subtitle).font(.caption).foregroundStyle(Color.detail)
+                    Text(record.instruction).lineLimit(2).foregroundStyle(Color.detail)
+                    if desk.index.active?.uuidString != record.scene.lastPathComponent {
+                        Button("Test current layout") { desk.testLayout(record) }
+                            .buttonStyle(.borderedProminent).tint(mode.tint).foregroundStyle(Color.graphite)
+                    }
+                    Button("Replay original") { desk.review(record) }.buttonStyle(.bordered)
+                }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        desk.original?.id == record.id ? mode.tint.opacity(0.18) : .white.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: 7))
+                    .disabled(blocked)
             }
         }
     }
@@ -442,7 +444,7 @@ struct WorkspaceView: View {
                             Text("Goal").tag(true)
                         }.labelsHidden().pickerStyle(.segmented).frame(width:140).disabled(desk.pendingFields)
                     } else if desk.original != nil {
-                        Label("Original · Read only", systemImage: "lock")
+                        Label(desk.testingCurrentLayout ? "Current poses · Read only" : "Original · Read only", systemImage: "lock")
                     } else if w.n > 1 {
                         Text("\(w.n) parallel worlds")
                     }
@@ -589,16 +591,48 @@ struct WorkspaceView: View {
                             }
                         } else if mode != .build {
                             if let record = desk.original {
-                                Label("Original experiment", systemImage: "lock").font(.headline)
+                                Label(desk.testingCurrentLayout ? "Current layout" : "Original experiment", systemImage: "lock").font(.headline)
                                 Text(record.subtitle)
                                 Text(record.instruction)
-                                Button("Create working copy…") { desk.save(asCopy: true) }.disabled(blocked)
+                                if record.method == "Trajectory" {
+                                    Text("Fixed joint commands. Replay to measure success from this start.").foregroundStyle(Color.detail)
+                                } else if record.method == "RGB" {
+                                    Text("This policy responds to live camera images and joint angles.").foregroundStyle(Color.detail)
+                                }
+                                if !desk.comparison.isEmpty && desk.index.active?.uuidString != record.scene.lastPathComponent {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("Last fixed runs · reward").font(.caption).foregroundStyle(Color.detail)
+                                        LabeledContent("Original", value: desk.comparison[.original]?.summary ?? "—")
+                                        LabeledContent("Current", value: desk.comparison[.current]?.summary ?? "—")
+                                    }.monospacedDigit()
+                                }
+                                if desk.testingCurrentLayout {
+                                    Text("Using object poses from v\(desk.index.versions.count) with the original task, robot and sensors.")
+                                    if w.task.objects != nil {
+                                        Text("Scene goals stay at their original world coordinates.").foregroundStyle(Color.detail)
+                                    }
+                                } else {
+                                    Button("Create working copy…") { desk.save(asCopy: true) }.disabled(blocked)
+                                }
                                 Divider()
-                            } else if mode != .task {
+                            } else if mode != .task && !(mode == .evaluate && w.policies.isEmpty) {
                                 Text(w.task.instruction).font(.headline)
                                 Divider()
                             }
-                            WorldOptions(w: w).disabled(w.running && mode != .demonstrate)
+                            if desk.testingCurrentLayout {
+                                Button(w.selected == "Trajectory" ? "Play trajectory" : "Play policy", systemImage: "play.fill") {
+                                    w.attempt { try w.run("Evaluate") }
+                                }.buttonStyle(.borderedProminent).controlSize(.large)
+                                    .foregroundStyle(Color.graphite).disabled(blocked)
+                            } else if mode == .evaluate && w.policies.isEmpty {
+                                if desk.records.isEmpty {
+                                    Text("Set a goal in Task and train a controller to run an evaluation.")
+                                } else {
+                                    Text("Select a saved experiment on the left to test this layout or replay its original scene.")
+                                }
+                            } else {
+                                WorldOptions(w: w).disabled(w.running && mode != .demonstrate)
+                            }
                         } else {
                             Text("Drag a body to apply a spring force. Stop to restore the authored scene.")
                         }

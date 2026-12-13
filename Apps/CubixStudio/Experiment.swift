@@ -316,6 +316,8 @@ final class NativeExperiment {
                 _ = try adapter.call(["convert", file(name).path])
             }
         }
-        return try summary(label, success: passed)
+        var reply = try summary(label, success: passed)
+        reply.meanReward = rewards.reduce(0, +) / Float(n)
+        return reply
     }
 }

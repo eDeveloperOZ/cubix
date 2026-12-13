@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SteelViewer
 import SteelViewerRender
 import SwiftUI
@@ -15,6 +16,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
     @Published var index = WorkspaceIndex()
     @Published var records = [ModelRecord]()
     @Published var original: ModelRecord?
+    @Published private(set) var testingCurrentLayout = false
+    private var reviewedWeights: SHA256.Digest?
+    @Published private(set) var comparison = [StartLayout: EvaluationResult]()
     @Published var documentID = UUID()
     @Published var loading = false
     @Published var pendingFields = false
@@ -38,6 +42,15 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         super.init()
         world.navigateWorkspace = { [weak self] mode in try self?.switchMode(mode) }
         world.saveWorkspace = { [weak self] in try self?.persist() }
+        world.didEvaluate = { [weak self] passed, reward in
+            guard let self, let record = self.original else { return }
+            // A staged experiment can contain sibling models. Keep review pinned
+            // to the chosen checkpoint even after the runtime refreshes its list.
+            self.world.policies = [record.method]
+            guard self.world.selected == record.method, !self.world.varyEvaluation, reward.isFinite else { return }
+            self.comparison[self.testingCurrentLayout ? .current : .original] =
+                EvaluationResult(success: passed == 1, reward: reward)
+        }
         if let data = try? Data(contentsOf: recentFile),
             let paths = try? JSONDecoder().decode([String].self, from: data)
         {
@@ -57,7 +70,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             && (pendingFields || camerasChanged || editor.saveStatus == .modified || (world.mode == "Task" && savedGoal != goalData))
     }
     var saveLabel: String {
-        if original != nil { return "Read only · Original" }
+        if original != nil { return testingCurrentLayout ? "Read only · Current poses" : "Read only · Original" }
         if dirty { return "Unsaved changes" }
         return location == nil ? "New project" : "Saved · v\(index.versions.count)"
     }
@@ -179,6 +192,21 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             observer = world.cameraID
             buildOrbit = observer == "scene" ? nil : world.orbit
             world.orbit?.apply(to: editor.stage.renderer)
+        }
+        if world.task.objects?.isEmpty == true && next != "Build" && next != "Task" {
+            guard next == "Evaluate" else {
+                throw ViewerError.load("Set a goal in Task before recording or training.")
+            }
+            // An empty draft has no experiment. History remains available independently.
+            try world.preview(1)
+            world.mode = next
+            world.policies = []
+            world.selected = ""
+            world.episodes = 0
+            refresh()
+            world.status = records.isEmpty
+                ? "No saved models yet. Define a goal in Task." : "Choose a saved model to evaluate."
+            return
         }
         try world.change(next)
         refresh()
@@ -386,6 +414,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         world.step = 0
         world.status = "Add a robot or object · Play to preview physics"
         original = nil
+        testingCurrentLayout = false
+        reviewedWeights = nil
+        comparison.removeAll()
         index = manifest
         location = root
         documentID = UUID()
@@ -397,7 +428,8 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     func review(_ record: ModelRecord) { perform { try inspect(record) } }
-    func inspect(_ record: ModelRecord) throws {
+    func testLayout(_ record: ModelRecord) { perform { try inspect(record, currentLayout: true) } }
+    func inspect(_ record: ModelRecord, currentLayout: Bool = false) throws {
         guard let root = location else { return }
         if original == nil {
             if dirty { try persist() }
@@ -406,6 +438,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             backCamera = world.mode == "Build" ? observer : world.cameraID
             backOrbit = world.mode == "Build" ? OrbitCamera(renderer: editor.stage.renderer) : world.orbit
         }
+        guard !world.running, records.contains(where: {
+            $0.id == record.id && $0.run == record.run && $0.scene == record.scene && $0.method == record.method
+        }) else { throw ViewerError.load("Select a saved experiment in this project.") }
         let copy = try record.stage(in: world.folder)
         do {
             let scene = try EditorScene.load(from: copy)
@@ -414,7 +449,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             world.session = nil
             editor.stage.beforeFrame = nil
             try editor.openScene(scene, from: copy)
-            if record.scene.lastPathComponent == index.active?.uuidString {
+            if currentLayout || record.scene.lastPathComponent == index.active?.uuidString {
                 index.orbit?.camera.apply(to: editor.stage.renderer)
             }
             world.managedScene = copy
@@ -423,11 +458,23 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
                 world.policies.contains(record.method)
             else { throw ViewerError.load("Experiment identity mismatch") }
             _ = try experiment.load(record.method)
+            if currentLayout {
+                guard let active = index.active else { throw ViewerError.load("Save a scene in Build first.") }
+                try useCurrentLayout(WorkspaceIndex.scene(active, in: root), for: experiment)
+            }
+            // Retraining can replace weights without changing their path.
+            let staged = experiment.run.appendingPathComponent(record.method + ".safetensors")
+            let digest = try SHA256.hash(data: Data(contentsOf: staged, options: .mappedIfSafe))
+            if original?.id != record.id || reviewedWeights != digest { comparison.removeAll() }
+            reviewedWeights = digest
+            world.varyEvaluation = false
+            testingCurrentLayout = currentLayout
             world.selected = record.method
             world.policies = [record.method]
             original = record
         } catch {
             try load(root)
+            if backMode == "Evaluate" { try switchMode("Evaluate") }
             throw error
         }
     }
@@ -442,7 +489,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     func fork(_ url: URL) throws {
-        guard original != nil, let scene = world.project else { throw ViewerError.load("Choose an experiment") }
+        guard !testingCurrentLayout, original != nil, let scene = world.project else { throw ViewerError.load("Choose an experiment") }
         if let location { try WorkspaceIndex.requireSeparate(url, from: location) }
         try reset(url, WorkspaceIndex.wrap(scene, in: url))
         try switchMode("Evaluate")
@@ -463,7 +510,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             case "typing": checkTyping(window)
             case "ui": exerciseUI(window)
             case "tour", "quick": exerciseMotion(command)
-            case "screen", "evaluate", "empty","cameraUI","prop","goalUI": capture(window, name: command)
+            case "screen", "evaluate", "empty","layoutScreen","cameraUI","prop","goalUI": capture(window, name: command)
             default: break
             }
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SteelViewer
 
@@ -51,5 +52,63 @@ extension Workspace {
                 w.worlds = 2
             }
         }
+        guard let run = w.experiment?.run else { throw ViewerError.load("Missing trajectory run") }
+        try switchMode("Build")
+        var pose = PropPose(cube)
+        pose.millimeters.x -= 35
+        try w.editProp(cube.id, pose: pose)
+        try switchMode("Task")
+        guard w.task.objects?.isEmpty == true else { throw ViewerError.load("Expected empty draft") }
+        w.task.instruction = "Unfinished goal"
+        try switchMode("Evaluate")
+        guard let record = records.first(where: { $0.run.path == run.path && $0.method == "Trajectory" }),
+            let other = records.first(where: { $0.run.path != run.path })
+        else {
+            throw ViewerError.load("Missing trajectory history")
+        }
+        let source = try snapshotFiles(record.scene)
+        for current in [false, true] {
+            try inspect(record, currentLayout: current)
+            guard w.experiment?.run.path != run.path, w.task.objects?.first?.position == cube.position,
+                w.selected == "Trajectory"
+            else { throw ViewerError.load("Wrong experiment") }
+            try w.run("Evaluate", timed: false)
+            while w.running { try w.tick() }
+            print(current ? "Current" : "Original", w.status)
+        }
+        guard comparison[.original]?.success == true, comparison[.current]?.success == false else {
+            throw ViewerError.load("Expected different outcomes from identical commands")
+        }
+        do {
+            try fork(base.appendingPathComponent("Invalid copy"))
+            throw RuntimeError.invalid("Allowed fork of mixed scene")
+        } catch is ViewerError {}
+        try inspect(other)
+        guard comparison.isEmpty else { throw ViewerError.load("Mixed checkpoints") }
+        returnToCurrent()
+        guard w.task.instruction == "Unfinished goal", w.task.objects?.isEmpty == true, w.policies.isEmpty,
+            try snapshotFiles(record.scene) == source
+        else { throw ViewerError.load("Draft or source changed") }
+        do {
+            try switchMode("Train")
+            throw RuntimeError.invalid("Trained an empty draft")
+        } catch is ViewerError {}
     }
+}
+
+// Include all artifacts, so even creating a new evaluation file in the
+// original scene, or rewriting the same task bytes, fails the check.
+func snapshotFiles(_ directory: URL) throws -> [URL: String] {
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey]
+    guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys))
+    else { throw ViewerError.load("Cannot enumerate test scene") }
+    var snapshot = [URL: String]()
+    for case let file as URL in files {
+        let info = try file.resourceValues(forKeys: keys)
+        if info.isRegularFile == true, let date = info.contentModificationDate {
+            let digest = try SHA256.hash(data: Data(contentsOf: file))
+            snapshot[file] = "\(date.timeIntervalSince1970) \(digest)"
+        }
+    }
+    return snapshot
 }

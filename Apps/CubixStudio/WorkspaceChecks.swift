@@ -43,6 +43,46 @@ extension Workspace {
             FileManager.default.fileExists(atPath: base.appendingPathComponent(".workspace-test").path)
         else { throw ViewerError.load("Use tests/workspace.sh with a disposable run folder") }
         switch command {
+        case "layout", "layoutScreen":
+            try load(project)
+            guard let bowl = editor.scene.entities.first(where: { $0.receptacle }) else {
+                throw ViewerError.load("Missing bowl")
+            }
+            editor.select(bowl.id)
+            try editor.configureSelection(position: bowl.position + SIMD3(0.025, 0, 0),
+                                          rotation: bowl.rotationDegrees, fixed: bowl.fixedBase, size: nil)
+            let current = editor.scene
+            try switchMode("Evaluate")
+            try check(world.mode == "Evaluate" && world.issue == nil && world.policies.isEmpty, "Blocked by draft")
+            guard let scene = world.project else { throw ViewerError.load("Missing current layout") }
+            try check(!FileManager.default.fileExists(atPath: scene.appendingPathComponent("experiments").path),
+                      "Empty draft created an experiment")
+            guard let record = records.first, let movedBowl = current.entity(bowl.id) else {
+                throw ViewerError.load("Missing model or bowl")
+            }
+            let source = try snapshotFiles(record.scene)
+            try inspect(record, currentLayout: true)
+            try check(testingCurrentLayout && world.scene.entity(bowl.id)?.position == movedBowl.position, "Wrong layout")
+            if command == "layoutScreen" { return false }
+            try episode()
+            try check(world.scene.entity(bowl.id)?.position == movedBowl.position, "Playback reset the layout")
+            try check(comparison[.current]?.reward.isFinite == true && comparison[.original] == nil, "Missing current score")
+            try inspect(record)
+            try check(!testingCurrentLayout && world.scene.entity(bowl.id)?.position != movedBowl.position, "Original lost")
+            try episode()
+            try check(comparison.count == 2 && comparison[.original]?.reward.isFinite == true, "Missing comparison")
+            returnToCurrent()
+            try check(comparison.isEmpty, "Leaked scores into the next review")
+            try check(world.issue == nil && editor.scene.entity(bowl.id)?.position == movedBowl.position, "Return lost edit")
+            try check(snapshotFiles(record.scene) == source,
+                      "Layout test modified training artifacts")
+            var incompatible = current
+            _ = incompatible.addCube()
+            do {
+                _ = try current.applyingStartPoses(from: incompatible)
+                throw RuntimeError.invalid("Accepted incompatible scene")
+            } catch is ViewerError {}
+            print("Current and original layouts, empty draft, replay and compatibility checks passed")
         case "training":
             try verifyTraining()
             return true
