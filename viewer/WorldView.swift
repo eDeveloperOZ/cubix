@@ -23,6 +23,9 @@ struct WorldOptions: View {
     @ViewBuilder var body: some View {
         if w.mode == "Task" {
             Picker("Goal", selection: Binding(get: { w.task.kind }, set: { kind in
+                #if NATIVE
+                if w.unappliedProp { w.issue = "Apply or revert the transform first."; return }
+                #endif
                 w.attempt { try w.choose(kind) }
             })) {
                 Text("Scene goal").tag(GoalKind.objects).disabled(w.movable.isEmpty)
@@ -35,7 +38,11 @@ struct WorldOptions: View {
             ObservationPicker(w:w)
             #endif
             if w.task.objects != nil {
-                ObjectOptions(w: w)
+                #if NATIVE
+                GoalInspector(w:w)
+                #else
+                ObjectOptions(w:w)
+                #endif
             } else if let placement = w.task.placement {
                 // A departing SwiftUI subtree may read again after a mode change.
                 PlacementOptions(w: w, goal: Binding(get: { w.task.placement ?? placement }, set: { value in

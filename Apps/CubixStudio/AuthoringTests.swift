@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SteelViewer
 import SteelViewerRender
@@ -79,5 +80,178 @@ extension Workspace {
             throw ViewerError.load("Missing RGB episode")
         }
         print("Wrist RGB episode, independent observer, Train and saved task passed")
+    }
+}
+
+extension Workspace {
+    func verifyPoseEditing(_ mode: String) throws {
+        template()
+        let w = world
+        guard let cube = editor.scene.entities.first(where: { $0.boxSize != nil }),
+            let bowl = editor.scene.entities.first(where: { $0.receptacle })
+        else {
+            throw ViewerError.load("Missing objects")
+        }
+        func assertPose(_ flag: Bool, _ what: String) throws { if !flag { throw ViewerError.load(what) } }
+        func reject(_ what: String, _ method: () throws -> Void) throws {
+            do { try method() } catch let error as ViewerError {
+                guard String(describing: error).contains("intersects") else { throw error }
+                print("Rejected", what, error)
+                return
+            }
+            throw ViewerError.load("Accepted penetration: " + what)
+        }
+        var pose = PropPose(cube)
+        pose.millimeters = try PoseInspector.values(["180", "-46", "300"])
+        try w.editProp(cube.id, pose: pose)
+        let authored = editor.scene.entity(cube.id)!
+        let expected = SIMD3<Double>(0.18, -0.046, 0.30)
+        try assertPose(simd_distance(authored.position, expected) < 1e-8, "Build numeric origin")
+        try assertPose(simd_distance(PropPose(authored).millimeters, pose.millimeters) < 1e-6, "Build field round trip")
+        print("Build world pivot (mm)", authored.position * 1000)
+        let x = bowl.position.x
+        let y = bowl.position.y
+        pose.millimeters = SIMD3(180, -46, 290)
+        try reject("Build table") { try w.editProp(cube.id, pose: pose) }
+        pose.millimeters = SIMD3(x * 1000 + 35, y * 1000, 310)
+        try reject("Build bowl wall") { try w.editProp(cube.id, pose: pose) }
+        try assertPose(editor.scene.entity(cube.id)!.position == expected, "Rejected edit moved cube")
+        if mode == "prop" { return }
+        let buildOffset = editor.stage.player.renderScene.worldOffsets[0]
+        let down = SIMD3<Float>(0, 0, -1)
+        let rimEye = SIMD3<Float>(Float(x + 0.034), Float(y), 0.41) + buildOffset
+        try reject("Build click on rim") {
+            try w.clickProp(PointerRay(origin: rimEye, direction: down, eye: rimEye, forward: down))
+        }
+        let insideEye = SIMD3<Float>(Float(x), Float(y), 0.41) + buildOffset
+        try w.clickProp(PointerRay(origin: insideEye, direction: down, eye: insideEye, forward: down))
+        try assertPose(abs(editor.scene.entity(cube.id)!.position.z - 0.3052) < 0.0001, "Build interior height")
+        try w.editProp(cube.id, pose: PropPose(authored))
+        if mode == "cameraUI" {
+            try refreshBuildViews()
+            try addFixedCamera()
+            try configureCamera(
+                w.bookmarks[0], name: "Bench", eye: SIMD3(-0.19, -0.13, 0.52), target: SIMD3(0.22, 0, 0.31), fov: 45)
+            return
+        }
+        try w.editProp(cube.id, pose: PropPose(cube))
+        try switchMode("Task")
+        try w.showTarget(true)
+        guard let offset = w.stage?.player.renderScene.worldOffsets.first else {
+            throw ViewerError.load("Missing scene")
+        }
+        func ray(_ x: Double, _ y: Double) -> PointerRay {
+            let eye = SIMD3<Float>(Float(x), Float(y), 0.41) + offset
+            return PointerRay(origin: eye, direction: SIMD3(0, 0, -1), eye: eye, forward: SIMD3(0, 0, -1))
+        }
+        try w.clickProp(ray(cube.position.x, cube.position.y))
+        try assertPose(w.goalSelection == cube.id, "Click selection failed")
+        try w.clickProp(ray(cube.position.x, cube.position.y))
+        try assertPose(w.goalSelection == nil, "Click did not cancel")
+        try w.selectGoal(cube.id)
+        pose = PropPose(cube)
+        pose.millimeters = try PoseInspector.values(["180", "-46", "300"])
+        try w.editProp(cube.id, pose: pose)
+        let placed = try w.goalScene().entity(cube.id)!
+        let body = w.session!.bodyPoses()
+        let slot = w.scene.entities.prefix { $0.id != cube.id }.reduce(0) { $0 + $1.model.bodies.count }
+        let center = body[w.session!.content.solverBodyOfDescriptionBody[slot]].position
+        try assertPose(
+            simd_distance(placed.position, expected) < 1e-8 && simd_distance(center, SIMD3(0.18, -0.046, 0.315)) < 1e-5,
+            "Goal simulation origin")
+        print("Goal world pivot (mm)", placed.position * 1000, "body center", center * 1000)
+        try assertPose(
+            w.scene.entity(cube.id)!.position == cube.position
+                && editor.scene.entity(cube.id)!.position == cube.position, "Start changed")
+        pose.millimeters.z = 295
+        try reject("Goal table") { try w.editProp(cube.id, pose: pose) }
+        pose.millimeters = SIMD3(x * 1000 + 34, y * 1000, 310)
+        try reject("Goal bowl wall") { try w.editProp(cube.id, pose: pose) }
+        try reject("Click on rim") { try w.clickProp(ray(x + 0.034, y)) }
+        try w.clickProp(ray(x, y))
+        let inside = try w.goalScene().entity(cube.id)!
+        try assertPose(abs(inside.position.z - 0.3052) < 0.0001, "Wrong inner height")
+        print("Legal hollow bowl", inside.position * 1000)
+        func shot(_ name: String) throws {
+            guard let stage = w.stage else { throw ViewerError.load("No goal stage") }
+            try HeadlessCapture(stage: stage, width: 880, height: 566).writePNG(
+                to: base.appendingPathComponent(name + ".png"))
+        }
+        try shot("inside")
+        try w.setObject(w.task.objects![0], remove: true)
+        try w.clickProp(ray(x, y))
+        try assertPose(w.goalSelection == bowl.id, "Could not select bowl")
+        var rotated = PropPose(bowl)
+        rotated.angles = SIMD3(180, 0, 0)
+        try w.editProp(bowl.id, pose: rotated)
+        try w.selectGoal(nil)
+        try w.clickProp(ray(cube.position.x, cube.position.y))
+        try w.clickProp(ray(x, y))
+        let goal = try w.goalScene()
+        let top = goal.entity(cube.id)!
+        try assertPose(
+            w.task.objects?.map(\.id) == [bowl.id, cube.id] && top.position.z > 0.338 && top.position.z < 0.345,
+            "Stack geometry/order")
+        try w.moveTarget(cube.id, by: -1)
+        try assertPose(w.task.objects?.first?.id == cube.id, "Ordering")
+        try w.moveTarget(cube.id, by: 1)
+        try shot("stack")
+        try w.showTarget(false)
+        try shot("start")
+        try assertPose(
+            w.scene.entity(bowl.id)!.rotationDegrees == .zero && w.scene.entity(cube.id)!.position == cube.position,
+            "Start changed after stacking")
+        try w.showTarget(true)
+        print("Stack on rotated bowl (mm)", top.position * 1000, "Start preserved")
+        try w.selectGoal(cube.id)
+    }
+}
+
+extension Workspace {
+    // Run inside the isolated test window. Never send events to the global responder.
+    func checkTyping(_ window: NSWindow) {
+        Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(1))
+                guard let content = window.contentView else { throw ViewerError.load("No test window") }
+                @MainActor func fields(_ view: NSView) -> [NSTextField] {
+                    if let text = view as? NSTextField, text.isEditable { return [text] }
+                    return view.subviews.flatMap { fields($0) }
+                }
+                let inputs = fields(content)
+                print("Editable fields", inputs.map(\.stringValue))
+                guard let input = inputs.first(where: { $0.stringValue == "215" }),
+                    let id = world.goalSelection, window.makeFirstResponder(input),
+                    let entry = input.currentEditor() as? NSTextView
+                else { throw ViewerError.load("No X field") }
+                entry.selectAll(nil)
+                entry.insertText("180", replacementRange: entry.selectedRange())
+                try await Task.sleep(for: .seconds(0.25))
+                entry.insertNewline(nil)
+                try await Task.sleep(for: .seconds(0.5))
+                guard let item = try world.goalScene().entity(id), abs(item.position.x - 0.18) < 1e-6,
+                    abs(item.position.y + 0.046) < 1e-6, abs(item.position.z - 0.3) < 1e-6, !pendingFields,
+                    world.scene.entity(id)?.position.x == 0.215
+                else { throw ViewerError.load("Keyboard goal check failed") }
+                capture(window, name: "typed", delay: 0.12)
+                try await Task.sleep(for: .seconds(1.3))
+                window.makeFirstResponder(nil)
+                guard
+                    let escape = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil,
+                        characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53)
+                else {
+                    throw ViewerError.load("Missing escape event")
+                }
+                if !window.performKeyEquivalent(with: escape) { window.sendEvent(escape) }
+                try await Task.sleep(for: .seconds(0.25))
+                guard world.goalSelection == nil else { throw ViewerError.load("Escape did not clear selection") }
+                try Data("180".utf8).write(to: base.appendingPathComponent("typed-ok"))
+                print("Text field, Return, Escape and Start separation passed")
+            } catch { print("Field test failed", error) }
+            window.close()
+        }
     }
 }

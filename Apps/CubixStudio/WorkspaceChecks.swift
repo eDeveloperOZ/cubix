@@ -43,6 +43,15 @@ extension Workspace {
             FileManager.default.fileExists(atPath: base.appendingPathComponent(".workspace-test").path)
         else { throw ViewerError.load("Use tests/workspace.sh with a disposable run folder") }
         switch command {
+        case "typing":
+            template()
+            try switchMode("Task")
+            try world.showTarget(true)
+            try world.selectGoal(world.cubes.first?.id)
+            return false
+        case "geometry","goalUI","prop","cameraUI":
+            try verifyPoseEditing(command)
+            return command == "geometry"
         case "cameras":
             try verifyCameras()
             return true

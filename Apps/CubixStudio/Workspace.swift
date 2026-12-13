@@ -460,9 +460,10 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         if let command = ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] {
             window.setContentSize(NSSize(width: 1152, height: 720))
             switch command {
+            case "typing": checkTyping(window)
             case "ui": exerciseUI(window)
             case "tour", "quick": exerciseMotion(command)
-            case "screen", "evaluate", "empty": capture(window, name: command)
+            case "screen", "evaluate", "empty","cameraUI","prop","goalUI": capture(window, name: command)
             default: break
             }
         }

@@ -112,7 +112,9 @@ struct CameraMenu: View {
         if w.n == 1 {
             Picker("View", selection: Binding(get: { w.cameraID }, set: { id in w.attempt { try w.selectCamera(id) } })) {
                 Text("Orbit").tag("scene")
-                ForEach(w.viewpoints) { Text($0.name).tag($0.id) }
+                ForEach(w.viewpoints.filter { view in
+                    view.id == w.cameraID || !w.bookmarks.contains(where: { $0.id == view.id && $0.archived == true })
+                }) { Text($0.name).tag($0.id) }
             }.frame(width: 238)
             #if !NATIVE
             if editable && w.cameraID == "scene" && !w.running {

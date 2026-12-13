@@ -8,10 +8,15 @@ trial=$(mktemp -d "$PWD/runs/authoring.XXXXXX")
 echo "$trial"
 app="${CUBIX_APP_DIR:-$PWD/.build/Authoring Studio.app}/Contents/MacOS/Cubix Studio"
 test -x "$app"
+if [[ $# -eq 0 ]]; then set -- geometry cameras; fi
 for mode in "$@"; do
     dir="$trial/$mode"
     mkdir "$dir"
     touch "$dir/.workspace-test"
     CUBIX_NO_PYTHON=1 CUBIX_SCENES="$trial/Scenes" CUBIX_WORKSPACE_CHECK="$mode" CUBIX_QUIT_AFTER=7 \
         "$STEEL_METAL_PATH/Tools/gpu_lock.sh" "$app" --run "$dir"
+    case "$mode" in
+        typing) test -s "$dir/typed-ok" ;;
+        prop|goalUI|cameraUI) test -s "$dir/$mode.png" ;;
+    esac
 done

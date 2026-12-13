@@ -79,6 +79,8 @@ final class World: ObservableObject {
     var navigateWorkspace: ((String) throws -> Void)?
     var saveWorkspace: (() throws -> Void)?
     @Published var inputCamera = "scene"
+    @Published var goalSelection: UUID?
+    @Published var unappliedProp = false
     private var job: Task<Void,Never>?
     private var interactive = false
     @Published var busy = false

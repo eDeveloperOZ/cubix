@@ -246,9 +246,14 @@ struct CameraGuides: View {
                             path.addLine(to: corner)
                         }
                         context.stroke(path, with: .color(camera.id == selection ? .orange : .blue), lineWidth: 1.6)
-                        context.draw(
-                            Text(camera.name ?? "Camera").font(.caption.bold()).foregroundColor(.primary), at: eye,
-                            anchor: .bottom)
+                        let caption = context.resolve(
+                            Text(camera.name ?? "Camera").font(.caption.bold()).foregroundColor(.white))
+                        let bounds = caption.measure(in: size)
+                        let tag = CGRect(
+                            x: eye.x - bounds.width / 2 - 6, y: eye.y - bounds.height - 9,
+                            width: bounds.width + 12, height: bounds.height + 6)
+                        context.fill(Path(roundedRect: tag, cornerRadius: 5), with: .color(.black.opacity(0.78)))
+                        context.draw(caption, at: CGPoint(x: tag.midX, y: tag.midY))
                     }
                 }
             }
@@ -281,7 +286,7 @@ struct ObservationSummary: View {
     var body: some View {
         let id = w.task.observation
         let name = id == "scene" ? "Default scene" : w.viewpoints.first { $0.id == id }?.name
-        Label(id == nil ? "Joints only" : "Joints + \(name ?? "Missing camera")", systemImage: "sensor")
+        Label(id == nil ? "Joints only" : "Joints + \(name ?? "Missing camera")", systemImage: "video")
         Text("Choose the RGB input in Task.").font(.caption).foregroundStyle(.secondary)
     }
 }

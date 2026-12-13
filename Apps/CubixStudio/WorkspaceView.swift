@@ -95,12 +95,17 @@ struct WorkspaceView: View {
         .background(Color.graphite)
         .tint(mode.tint)
         .onPreferenceChange(UnappliedTransformPreference.self) { desk.pendingFields = $0 }
+        .onChange(of:w.goalSelection) { _, value in if value != nil { showRight = true } }
         .onChange(of: editor.selectedID) { _, selection in if selection != nil { showRight = true } }
         .onChange(of: desk.documentID) { _, _ in
             welcome = true
             example = false
         }
         .onChange(of: w.running) { _, running in if !running { desk.refresh() } }
+        .onChange(of:w.editingGoals,initial:true) { _, editing in
+            if !editing { w.goalSelection = nil }
+            if editing && !w.showingGoal { desk.perform { try w.showTarget(true) } }
+        }
         .onChange(of: w.mode) { _, mode in
             showRight = true
             if mode == "Evaluate" { showLeft = true }
@@ -286,7 +291,7 @@ struct WorkspaceView: View {
                         historyList
                     } else {
                         group("Hierarchy")
-                        row("Scene", "square.3.layers.3d") { desk.cameraSelection = nil; editor.select(nil) }.disabled(desk.pendingFields)
+                        row("Scene", "square.3.layers.3d") { desk.cameraSelection = nil; w.goalSelection = nil; editor.select(nil) }.disabled(desk.pendingFields)
                         HStack {
                             Image(systemName: "square.grid.3x3")
                             Text("Ground plane")
@@ -295,10 +300,14 @@ struct WorkspaceView: View {
                         ForEach(editor.scene.entities, id: \.id) { item in
                             let joints = item.model.actuators.count
                             row(
-                                item.name, icon(item), active: editor.selectedID == item.id,
+                                item.name, icon(item), active: (w.editingGoals ? w.goalSelection : editor.selectedID) == item.id,
                                 note: joints > 0 ? "\(joints) axes" : ""
                             ) {
-                                if !desk.pendingFields { desk.cameraSelection = nil; editor.select(item.id) }
+                                if !desk.pendingFields {
+                                    desk.cameraSelection = nil
+                                    if w.editingGoals { desk.perform { try w.selectGoal(item.id) } }
+                                    else { editor.select(item.id) }
+                                }
                                 showRight = true
                             }.padding(.leading, 10).disabled(editor.preview != nil)
                             if item.model.bodies.contains(where: { $0.name == "wrist_camera" }) {
@@ -423,13 +432,16 @@ struct WorkspaceView: View {
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(editor.selectedID == nil)
                     Spacer()
-
                 } else if mode == .build {
                     Label("Physics preview", systemImage: "play.circle")
                     Spacer()
-
                 } else {
-                    if desk.original != nil {
+                    if w.editingGoals {
+                        Picker("State",selection:Binding(get:{w.showingGoal},set:{ goal in desk.perform { try w.showTarget(goal) } })) {
+                            Text("Start").tag(false)
+                            Text("Goal").tag(true)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width:140).disabled(desk.pendingFields)
+                    } else if desk.original != nil {
                         Label("Original · Read only", systemImage: "lock")
                     } else if w.n > 1 {
                         Text("\(w.n) parallel worlds")
@@ -457,7 +469,7 @@ struct WorkspaceView: View {
                                 desk.perform {
                                     try desk.checkFields()
                                     desk.cameraSelection = nil
-                                    try editor.click(ray)
+                                    try w.clickProp(ray)
                                 }
                             } : nil)
                     if editor.scene.isEmpty {
@@ -481,6 +493,8 @@ struct WorkspaceView: View {
                     if edit && desk.observer == "scene" {
                         CameraGuides(desk:desk,w:w).allowsHitTesting(false)
                     }
+                } else if w.editingGoals, let stage = w.stage {
+                    GoalCanvas(desk:desk,w:w,stage:stage)
                 } else if let stage = w.stage {
                     ViewerCanvas(
                         stage: stage,
@@ -557,7 +571,9 @@ struct WorkspaceView: View {
                                 Label(item.name, systemImage: icon(item)).font(.headline).foregroundStyle(mode.tint)
                                 Divider()
                                 Label("Transform", systemImage: "move.3d").fontWeight(.medium)
-                                SelectionInspector(editor: editor)
+                                if item.kind == .object {
+                                    PoseInspector(w:w,item:item,goal:false).id(id)
+                                } else { SelectionInspector(editor: editor) }
                                 if item.kind == .robot {
                                     Divider()
                                     LabeledContent("Actuators", value: "\(item.model.actuators.count)")
