@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-288 -288 576 576" width="1024" height="1024" role="img" aria-label="Cubix"><defs><clipPath id="hex"><path d="M-10.098 -100.170Q0 -106 10.098 -100.170L81.701 -58.830Q91.7986928011505 -53 91.799 -41.340L91.799 41.340Q91.7986928011505 53 81.701 58.830L10.098 100.170Q0 106 -10.098 100.170L-81.701 58.830Q-91.7986928011505 53 -91.799 41.340L-91.799 -41.340Q-91.7986928011505 -53 -81.701 -58.830Z"/></clipPath>
+<linearGradient id="BuildLight" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1f1125" stop-opacity=".06"/></linearGradient>
+<linearGradient id="TaskLight" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1f1125" stop-opacity=".06"/></linearGradient>
+<linearGradient id="DemonstrateLight" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1f1125" stop-opacity=".06"/></linearGradient>
+<linearGradient id="TrainLight" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1f1125" stop-opacity=".06"/></linearGradient>
+<linearGradient id="EvaluateLight" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1f1125" stop-opacity=".06"/></linearGradient></defs>
+<g id="Build" transform="translate(-174 0)" clip-path="url(#hex)">
+ <rect x="-110" y="-110" width="220" height="220" fill="#8CBAFF"/>
+ <path fill="#538FF0" d="M-100 -57.73502691896258 0 0 0 110H-100Z"/>
+ <path fill="#2A65C5" d="M100 -57.73502691896258 0 0 0 110H100Z"/>
+ <rect x="-110" y="-110" width="220" height="220" fill="url(#BuildLight)"/>
+ <path d="M-91.7986928011505 -53 0 0 91.7986928011505 -53M0 0V106" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.65"/>
+</g>
+<g id="Task" transform="translate(126 -173.205)" clip-path="url(#hex)">
+ <rect x="-110" y="-110" width="220" height="220" fill="#FFA568"/>
+ <path fill="#FA792D" d="M-100 -57.73502691896258 0 0 0 110H-100Z"/>
+ <path fill="#DC4B16" d="M100 -57.73502691896258 0 0 0 110H100Z"/>
+ <rect x="-110" y="-110" width="220" height="220" fill="url(#TaskLight)"/>
+ <path d="M-91.7986928011505 -53 0 0 91.7986928011505 -53M0 0V106" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.65"/>
+</g>
+<g id="Demonstrate" transform="translate(-74 -173.205)" clip-path="url(#hex)">
+ <rect x="-110" y="-110" width="220" height="220" fill="#FF808B"/>
+ <path fill="#FF586B" d="M-100 -57.73502691896258 0 0 0 110H-100Z"/>
+ <path fill="#CB304F" d="M100 -57.73502691896258 0 0 0 110H100Z"/>
+ <rect x="-110" y="-110" width="220" height="220" fill="url(#DemonstrateLight)"/>
+ <path d="M-91.7986928011505 -53 0 0 91.7986928011505 -53M0 0V106" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.65"/>
+</g>
+<g id="Train" transform="translate(126 173.205)" clip-path="url(#hex)">
+ <rect x="-110" y="-110" width="220" height="220" fill="#FFDA67"/>
+ <path fill="#FFC32D" d="M-100 -57.73502691896258 0 0 0 110H-100Z"/>
+ <path fill="#DE900D" d="M100 -57.73502691896258 0 0 0 110H100Z"/>
+ <rect x="-110" y="-110" width="220" height="220" fill="url(#TrainLight)"/>
+ <path d="M-91.7986928011505 -53 0 0 91.7986928011505 -53M0 0V106" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.65"/>
+</g>
+<g id="Evaluate" transform="translate(-74 173.205)" clip-path="url(#hex)">
+ <rect x="-110" y="-110" width="220" height="220" fill="#77DF98"/>
+ <path fill="#39CB78" d="M-100 -57.73502691896258 0 0 0 110H-100Z"/>
+ <path fill="#189D61" d="M100 -57.73502691896258 0 0 0 110H100Z"/>
+ <rect x="-110" y="-110" width="220" height="220" fill="url(#EvaluateLight)"/>
+ <path d="M-91.7986928011505 -53 0 0 91.7986928011505 -53M0 0V106" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.65"/>
+</g>
+</svg>

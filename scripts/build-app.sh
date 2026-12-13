@@ -12,6 +12,7 @@ mkdir -p "$app"/{Resources,MacOS,Frameworks}
 cp "$MLX_ROOT"/lib/{libmlx.dylib,libjaccl.dylib,mlx.metallib} "$app/Frameworks/"
 cp -R "$products"/*.bundle "$resources/"
 cp LICENSE NOTICE "$resources/"
+bash scripts/app-icon.sh "$resources"
 cp "$source_dir/LICENSE" "$resources/LICENSE.mlx-swift"
 cp "$source_dir/Source/Cmlx/mlx-c/LICENSE" "$resources/LICENSE.mlx-c"
 cp "$PWD/.venv/lib/python3.12/site-packages/mlx-0.32.5.dist-info/licenses/LICENSE" "$resources/LICENSE.mlx"
@@ -39,6 +40,7 @@ cat > "$app/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>org.cubixrobotics.studio</string>
+<key>CFBundleIconFile</key><string>Cubix.icns</string>
 <key>CFBundleName</key><string>Cubix Studio</string>
 <key>CFBundleExecutable</key><string>Cubix Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
