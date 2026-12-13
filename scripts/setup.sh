@@ -26,10 +26,10 @@ else
     export STEEL_METAL_PATH="$root"
 fi
 mkdir -p .build
-signature="$( { printf '%s\n' "$root" "$PWD"; cat pyproject.toml "$root/python/pyproject.toml"; } | shasum -a 256 )"
+signature="$( { printf '%s\n' "$root" "$PWD"; cat pyproject.toml "$root/python/pyproject.toml" scripts/build-constraints.txt; } | shasum -a 256 )"
 if [[ ! -x .venv/bin/cubix || ! -f .build/environment || "$(cat .build/environment)" != "$signature" ]]; then
     if [[ ! -d .venv ]]; then uv venv --python 3.12; fi
-    uv pip install --python .venv/bin/python -e "$root/python" -e '.[learn,lerobot]'
+    uv pip install --python .venv/bin/python -c scripts/build-constraints.txt -e "$root/python" -e '.[learn,lerobot]'
     echo "$signature" > .build/environment
 fi
 export PATH="$PWD/.venv/bin:$PATH"

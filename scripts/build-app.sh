@@ -14,7 +14,7 @@ cp -R "$products"/*.bundle "$resources/"
 cp LICENSE NOTICE "$resources/"
 cp "$source_dir/LICENSE" "$resources/LICENSE.mlx-swift"
 cp "$source_dir/Source/Cmlx/mlx-c/LICENSE" "$resources/LICENSE.mlx-c"
-cp "$MLX_ROOT/../mlx-0.32.5.dist-info/licenses/LICENSE" "$resources/LICENSE.mlx"
+cp "$PWD/.venv/lib/python3.12/site-packages/mlx-0.32.5.dist-info/licenses/LICENSE" "$resources/LICENSE.mlx"
 cp -f "$swiftmlx/.build/checkouts/swift-numerics/LICENSE.txt" "$resources/LICENSE.numerics"
 cp "$STEEL_METAL_PATH/LICENSE" "$resources/LICENSE.steel"
 mkdir -p "$resources/tabletop"
@@ -44,7 +44,7 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>LSMinimumSystemVersion</key><string>27.2</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -57,7 +57,7 @@ for file in "$editor"/*.swift; do
     sources+=("$file")
 done
 shopt -s nullglob
-swiftc -swift-version 5 -target arm64-apple-macosx27.2 -package-name viewer -O -j 4 -D NATIVE -module-name CubixStudio -I "$products" \
+swiftc -target arm64-apple-macosx14.0 -swift-version 5 -package-name viewer -O -j 4 -D NATIVE -module-name CubixStudio -I "$products" \
     "${mlxFlags[@]}" viewer/*.swift Apps/CubixStudio/*.swift Sources/*/*.swift "${sources[@]}" \
     "${steelObjects[@]}" "${mlxObjects[@]}" -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$app/MacOS/Cubix Studio"

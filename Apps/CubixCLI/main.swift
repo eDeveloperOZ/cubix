@@ -19,12 +19,16 @@ func run() throws {
         let model = try LearnedPolicy(
             path, kind: path.deletingPathExtension().lastPathComponent,
             joints: q.shape[1], horizon: q.shape[0])
+        let benchmark = ProcessInfo.processInfo.environment["CUBIX_BENCH"] == "1"
+        var rows = [([Float], [Float], [Float], [Float])]()
         var worst: Float = 0
         for i in 0..<q.shape[0] {
-            let actual = try model.action(
-                q[i].asArray(Float.self), goal: goals[i].asArray(Float.self),
-                image: input["rgb"]?[i].asArray(Float.self) ?? [])
+            let state = q[i].asArray(Float.self)
+            let goal = goals[i].asArray(Float.self)
+            let frame = input["rgb"]?[i].asArray(Float.self) ?? []
+            let actual = try model.action(state, goal: goal, image: frame)
             let expected = y[i].asArray(Float.self)
+            if benchmark { rows.append((state, goal, frame, expected)) }
             for j in actual.indices {
                 guard actual[j].isFinite else { throw RuntimeError.invalid("nonfinite prediction") }
                 worst = max(worst, abs(actual[j] - expected[j]))
@@ -32,14 +36,38 @@ func run() throws {
         }
         print(model.kind, q.shape, "maximum error", worst)
         guard worst < 1e-5 else { throw RuntimeError.invalid("policy parity") }
+        if benchmark {
+            for device in [Device.gpu, Device.cpu] {
+                try Device.withDefaultDevice(device) {
+                    var timings = [Double]()
+                    var error: Float = 0
+                    for (i, pair) in rows.enumerated() {
+                        let (state, goal, image, expected) = pair
+                        let start = ProcessInfo.processInfo.systemUptime
+                        let actual = try model.action(state, goal: goal, image: image)
+                        let elapsed = ProcessInfo.processInfo.systemUptime - start
+                        if i >= 5 { timings.append(elapsed * 1000) }
+                        for j in actual.indices {
+                            guard actual[j].isFinite else { throw RuntimeError.invalid("nonfinite prediction") }
+                            error = max(error, abs(expected[j] - actual[j]))
+                        }
+                    }
+                    guard !timings.isEmpty, error < 1e-5 else { throw RuntimeError.invalid("device parity") }
+                    timings.sort()
+                    print(model.kind, device, "policy p50/p95 ms", timings[(timings.count-1)/2],
+                          timings[Int(ceil(0.95 * Double(timings.count))) - 1], "max error", error)
+                }
+            }
+        }
         return
     }
     guard args.count == 5, ["train", "evaluate"].contains(args[1]), let count = Int(args[4]) else {
         throw RuntimeError.invalid("train|evaluate SCENE NEW_CHECKPOINT.safetensors WORLDS")
     }
     let file = URL(fileURLWithPath: args[3])
-    let spec = try JSONDecoder().decode(
-        Spec.self, from: Data(contentsOf: URL(fileURLWithPath: "examples/so101.json")))
+    guard let executable = Bundle.main.executableURL else { throw RuntimeError.invalid("CLI path") }
+    let specURL = executable.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("so101.json")
+    let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: specURL))
     let env = try SteelEnvironment(scene: URL(fileURLWithPath: args[2]), joints: spec.joints, worlds: count)
     let training = args[1] == "train"
     if training && FileManager.default.fileExists(atPath: file.path) {
