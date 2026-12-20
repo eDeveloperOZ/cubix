@@ -51,7 +51,8 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             self.world.policies = [record.method]
             guard self.world.selected == record.method, !self.world.varyEvaluation, reward.isFinite else { return }
             let slot: StartLayout =
-                self.world.shuffledRGBControl ? .shuffledControl : (self.testingCurrentLayout ? .current : .original)
+                self.world.experiment?.usedShuffledRGB == true ? .shuffledControl :
+                (self.testingCurrentLayout ? .current : .original)
             self.comparison[slot] = EvaluationResult(success: passed == 1, reward: reward)
         }
         if let data = try? Data(contentsOf: recentFile),

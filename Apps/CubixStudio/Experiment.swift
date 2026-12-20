@@ -18,6 +18,7 @@ final class NativeExperiment {
     private var search = TrajectorySearch()
     private var placement = PlacementSearch()
     private var shuffledControl: ShuffledFrameControl?
+    var usedShuffledRGB: Bool { shuffledControl != nil }
     private var bias = Batch()
     private var positions = Batch()
     var kind = "", method = ""
@@ -104,7 +105,10 @@ final class NativeExperiment {
             let loaded = try load(requested)
             loaded.reset()
             policy = loaded
-            if useShuffledRGB, let cam = loaded.camera {
+            if useShuffledRGB {
+                guard let cam = loaded.camera else {
+                    throw RuntimeError.invalid("Shuffled-RGB control requires a visual checkpoint")
+                }
                 let recorded = try examples(camera: cam, includeHeldOut: true).flatMap(\.images)
                 shuffledControl = try ShuffledFrameControl(frames: recorded, seed: UInt32(task.placement?.seed ?? 42))
             }
@@ -265,7 +269,8 @@ final class NativeExperiment {
         let loss = try ACTTrainer.train(
             episodes, to: destination("ACT"), metadata: info, chunkSize: chunkSize, progress: progress)
         let frames = episodes.reduce(0) { $0 + $1.states.count }
-        return try summary("ACT · \(episodes.count) demos (\(frames) frames) · MSE \(loss)")
+        let count = episodes.count == 1 ? "1 demo" : "\(episodes.count) demos"
+        return try summary("ACT · \(count) (\(frames) frames) · MSE \(loss)")
     }
 
     func finish(
@@ -320,6 +325,7 @@ final class NativeExperiment {
         arrays["reward"] = MLXArray(rewards)
         arrays["success"] = MLXArray(scores.map { Float($0.success ? 1 : 0) })
         var label = "\(method) \(kind) · \(passed)/\(n) · reward \(rewards.reduce(0,+)/Float(n))"
+        if usedShuffledRGB { label += " · Shuffled-RGB control" }
         var info = metadata
         if kind == "Demonstrate" {
             let name = "demo-" + UUID().uuidString
@@ -342,6 +348,7 @@ final class NativeExperiment {
             }
         } else {
             var name = method + (kind == "Train" ? "-train" : "-evaluation")
+            if usedShuffledRGB { name += "-shuffled" }
             if method == "Trajectory" { name = "Trajectory-" + kind }
             if kind == "Train" {
                 var update = Weights()

@@ -43,6 +43,9 @@ extension Workspace {
             FileManager.default.fileExists(atPath: base.appendingPathComponent(".workspace-test").path)
         else { throw ViewerError.load("Use tests/workspace.sh with a disposable run folder") }
         switch command {
+        case "actGrid":
+            try runFrozenGrid()
+            return true
         case "layout", "layoutScreen":
             try load(project)
             guard let bowl = editor.scene.entities.first(where: { $0.receptacle }) else {
@@ -89,8 +92,11 @@ extension Workspace {
         case "noVideo":
             try verifyNoVideo()
             return true
-        case "rgbPair", "placementPair":
-            try verifyPair(rgb: command == "rgbPair")
+        case "rgbPair", "placementPair", "actPair":
+            try verifyPair(rgb: command != "placementPair", act: command == "actPair")
+            return true
+        case "visualPlacement":
+            try verifyVisualPlacement()
             return true
         case "training":
             try verifyTraining()

@@ -22,3 +22,7 @@ cubix = "cubix.cli:main"
 
 [tool.setuptools]
 packages = ["cubix"]
+
+[tool.pytest.ini_options]
+# Disposable runs can contain entire dependency checkouts and old test suites.
+testpaths = ["tests"]

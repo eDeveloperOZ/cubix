@@ -183,7 +183,9 @@ def load_safetensors_portable(path: Path) -> tuple[dict[str, np.ndarray], dict[s
     if 8 + header_len > len(raw):
         raise ValueError("Invalid safetensors header length")
     header = json.loads(raw[8 : 8 + header_len].decode("utf-8"))
-    metadata = dict(header.pop("__metadata__", {}))
+    # MLX writes null when saving a trace without metadata.
+    metadata = header.pop("__metadata__", None)
+    metadata = {} if metadata is None else dict(metadata)
     payload = raw[8 + header_len :]
     tensors: dict[str, np.ndarray] = {}
     for key, spec in header.items():

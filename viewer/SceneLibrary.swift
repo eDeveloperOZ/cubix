@@ -75,6 +75,21 @@ extension EditorScene {
                 let margin = other.halfFootprint + half + SIMD2(repeating: 0.009)
                 return abs(diff.x) < margin.x && abs(diff.y) < margin.y
             }) { continue }
+            #if NATIVE
+            // The base footprint misses overhanging arm links. Try the next
+            // offset before committing a duplicate that the editor would reject.
+            if let original {
+                var candidate = self
+                let id = candidate.add(name: name, model: model, start: point, spacing: gap, halfFootprint: half)
+                guard var copy = candidate.entity(id) else { continue }
+                copy.fixedBase = original.fixedBase
+                copy.rotationDegrees = original.rotationDegrees
+                copy.boxSize = original.boxSize
+                guard (try? StartGeometry.validate(candidate, replacing: copy)) != nil else { continue }
+                self = candidate
+                return id
+            }
+            #endif
             return add(name: name, model: model, start: point, spacing: gap, halfFootprint: half)
         }
         return add(name: name, model: model, start: center, spacing: gap, halfFootprint: half)

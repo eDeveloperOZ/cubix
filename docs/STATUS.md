@@ -18,11 +18,112 @@ integration.
   contract checks), `cubix conformance`, and stdlib-only `import cubix`.
 - Verified on GitHub Actions `macos-15`: `swift run -c release RuntimeChecks` and
   `swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`.
-- **Unverified boundary (pending on Apple silicon Mac):** `./scripts/check-swift.sh`,
-  `./scripts/build-runtime.sh`, `./scripts/build-app.sh`, Metal GPU `ACT`/`PPO` training,
-  C ABI v2 `body_poses` on Steel, and Studio UI/hardware suites. Run
-  [the Apple silicon verification playbook](APPLE_SILICON_CHECKLIST.md) before claiming
-  native hardware validation or merging to `main`.
+
+### 2026-12-21 · Apple M1, macOS 27.3, Swift 6.4.4, Python 3.12.13
+
+Local checks from `a1f9af6` with working-tree changes. Rebuilt pinned Steel, SteelViewer
+and MLX Swift for SDK 27.3 after SDK 27.2 module errors. SwiftPM required
+`--disable-sandbox -debug-info-format none` and a writable module cache in this session.
+
+- `python3 tests/public_tree.py` checked 220 paths. `python -m pytest -q` passed 120 tests
+  after limiting discovery to `tests/` to exclude cached dependency suites under `runs/`.
+- `swift run -c release RuntimeChecks`, `swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`,
+  `./scripts/check-swift.sh`, `./scripts/build-runtime.sh` and `source scripts/setup.sh` passed.
+  `nm -gU .build/libCubixSteel.dylib | grep cubix_` showed all 7 exports. Python read ABI 2.
+- `./scripts/build-app.sh` failed at `iconutil`, then built with a cached ICNS after
+  `diff -qr` verified identical iconsets. `bash tests/check_metal.sh "$CUBIX_APP_DIR"` passed.
+  `./tests/steel-input.sh` passed 29 cases. `.build/release/RuntimeChecks ".build/Cubix Studio.app/Contents/Resources/tabletop" | python tests/check_ik.py`
+  matched 40 planner comparisons with maximum error 0.0 rad.
+- Local Swift probe `bash "$trial/reopen/test.sh"` reopened a disposable v1 scene and
+  reproduced both task hashes. Tagging a demo held-out preserved its bytes and task hash.
+
+Metal runs used Steel's shared GPU lock and disposable directories under `runs/`.
+`swift "$here/MetalCheck.swift"` saw no device inside the sandbox. In Terminal it
+verified 256 bytes on Apple M1. Python independently checked saved traces.
+
+- `./tests/workspace.sh` passed, including legacy import, reopen and fork.
+  `CUBIX_TUTORIAL_CHECK=1 "./Cubix Pick and Place.command" --wrist` completed 248 frames.
+  `./tests/contacts.sh --compare` passed. The scripted grasp reached 65.78 mm
+  with 67 bilateral frames and settled in the bowl.
+- `./tests/authoring.sh starts templateClick emptyClick geometry cameras training rgbPair`
+  failed the independent wrist grid comparison once. On rerun all 7 modes passed
+  with the same 0.0001 tolerance, including 4/4 RGB joint-reach evaluations at
+  X = 215 and 180 mm before and after reopen. The first mismatch is unexplained.
+- **`./tests/native.sh` failed.** It first stopped at a tray copy intersecting
+  SO-101. After the duplicate placement fix, the RGB action check matched 60
+  frames (max error 0.0 rad) and both tray layouts passed. The original bowl
+  evaluation then missed after 14/16 successful training trials.
+  `.venv/bin/python "$t/check-bowl.py" "$native/1"` reproduced the
+  failure and matched all IK commands (max error 0 rad). The cube remained in
+  contact with the bowl for the final 15 frames at 12.776–12.777 mm XY error
+  versus the unchanged 12 mm limit. The varied bowl evaluation did not run.
+- Ran the remaining native checks separately via `./runs/Cubix-Native-Tail.command`.
+  `python tests/check_native.py "$SCENE"` passed with 1 and 4 worlds, including reset.
+  `CUBIX_VISION_CHECK=1` averaged 0.129 mm wrist localization error.
+  `CUBIX_TRACK_CHECK=1` completed the pull with 6 corrections.
+  `python tests/check_vision.py "$trial/vision"` aligned 248 images and passed 16/16
+  layouts with wrist localization and known bowl positions. `python tests/check_standalone.py "$trial"`
+  verified 21 episode scores and 248 timestamps, including the recorded bowl miss.
+- `.build/cubix-native train-ppo "$SCENE" "$out/PPO.safetensors" 4 8` and
+  `.build/cubix-native evaluate-policy "$SCENE" "$out/PPO.safetensors" PPO 4`
+  completed twice. Both reported **0/4** held. `python "$here/abi.py" "$SCENE"` verified
+  ABI 2, 6 ordered joint limits and finite gripper poses of shape (2, 1, 7).
+  `"$here/v1-metal" "$SCENE"` passed create, step, count rejection, reset and
+  close for 2 worlds with a C client compiled against the v1 header.
+- `.build/cubix-native train-act "$here/demos" "$out/ACT.safetensors" 8` trained
+  on one 60-frame wrist recording (MSE 1.3252373e-05).
+  `./tests/authoring.sh actPair` trained on one of two recordings (MSE 2.028337e-05).
+  Joint reach scored 1/1 with live RGB (0.99426216) and 0/1 shuffled (−0.03055424).
+  `VECLIB_MAXIMUM_THREADS=1 .venv/bin/python "$s/assess.py" "$o"` found identical
+  RGB, joints and actions across training and held-out recordings. This checks
+  camera dependence on one trajectory and cannot measure generalization.
+
+**Visual placement.** `./tests/authoring.sh visualPlacement` trained RGB and ACT
+on the same successful 248-frame wrist demonstration with a tray. The test checks
+that the trials ran and were scored. Each cell below is one trial.
+
+| Cube start X | RGB | ACT | RGB shuffled | ACT shuffled |
+| --- | --- | --- | --- | --- |
+| 215 mm (demo) | 0/1 | 0/1 | 0/1 | 0/1 |
+| 209 mm | 0/1 | 1/1 | 0/1 | 0/1 |
+
+`VECLIB_MAXIMUM_THREADS=1 .venv/bin/python "$t/measure.py" "$p"` reproduced all
+8 scores with Python. At 209 mm ACT lifted 45.99 mm with 75 bilateral contact
+frames, final XY error 8.15 mm and reward 2.796302. At 215 mm ACT had no bilateral
+contact. `.venv/bin/python "$p/trajectory.py"` verified identical initial joints
+and a 6 mm change in cube X alone. One success at one offset cannot establish
+reliable transfer.
+
+**Frozen ACT follow-up (same M1).** Local `"$d/Run-ACT-Grid.command"`
+used checkpoint SHA-256 prefix `fdd349c39afd`, 248 steps at 30 Hz and unchanged scoring.
+Cube X ranged from 207 to 223 mm in 2 mm steps, Y from −54 to −38 mm in 4 mm steps.
+At Y = −46 mm, training X = 215 mm scored 0/3 and X = 209 mm scored 3/3.
+On the other 43 starts, 10 had bilateral contact, 8 lifted over 20 mm and
+4 placed successfully (9.3%). One trial per new position, one scene and checkpoint.
+`.venv/bin/python "$d/approach.py" "$b"` measured a 0.78 × 0.34 mm range of
+estimated pinch XY at frame 50 across the 16 × 16 mm grid. On the training start
+the closing jaw crossed 0.4 rad at frame 58 versus 93 in the demo. By frame 60
+the cube had moved 13.5 mm in X versus 0 in the demo.
+`VECLIB_MAXIMUM_THREADS=1 .venv/bin/python "$d/analyze.py" "$b"` verified 59/59
+scores. `.venv/bin/python "$d/diagnose.py" "$b"` measured the closing times.
+Exact demo replay passed at X = 215. Replacing live wrist frames with demo
+frames while keeping live joints restored closure at frame 92 and a 67.55 mm
+lift, but final XY error was 15.43 mm (12 mm limit). The frozen weights matched
+before and after. The 43 single trials measure local transfer only.
+
+**Grid integration check.** Re-ran `./scripts/check-swift.sh`, `./scripts/build-app.sh`
+(with the same cached icon), `bash tests/check_metal.sh "$CUBIX_APP_DIR"` and
+`swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`.
+All passed. `python3 tests/public_tree.py` checked 224 paths.
+`.venv/bin/python -m pytest -q` passed 124 tests.
+`.venv/bin/python tests/act_grid.py prepare "$run" "$src"` generated the same
+59 trial conditions in the same order. After copying the original Metal traces
+and sensor inputs, `VECLIB_MAXIMUM_THREADS=1 .venv/bin/python tests/act_grid.py report "$run" "$src"`
+reproduced 10 contacts, 8 lifts and 4 placements on the 43 new starts.
+The live offset closed at frame 59. Teacher forcing at the demo start closed
+at frame 93 but missed at 12.431 mm XY. The original Metal run used a local
+instrumented build. The [integrated launcher](APPLE_SILICON_CHECKLIST.md#5d-scripted-visual-controls-and-frozen-act-transfer)
+still needs a fresh end-to-end Metal run.
 
 ## Studio Developer Preview
 

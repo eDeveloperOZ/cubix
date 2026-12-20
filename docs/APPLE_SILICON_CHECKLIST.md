@@ -137,6 +137,45 @@ Launch `"./Cubix Studio.command"` and verify:
      again. Verify the status bar reports `Shuffled-RGB control` and the review inspector compares
      `Original` against `Shuffled RGB`.
 
+### 5d. Scripted visual controls and frozen ACT transfer
+
+Quit Studio and run from the checkout after building the app. The authoring check
+prints a fresh directory under `runs/`. Set `authoring` to that exact directory.
+
+```bash
+export CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app"
+./tests/authoring.sh actPair visualPlacement
+authoring=runs/authoring.XXXXXX
+./tests/act-grid.sh "$authoring/visualPlacement/Transfer"
+```
+
+`actPair` tests ACT joint reach with a held-out recording and shuffled images.
+`visualPlacement` trains RGB and ACT on one successful wrist demonstration and
+scores both at two starts with live and shuffled images. These checks require
+valid trials and finite scores. Task misses are reported as measurements.
+
+The grid launcher uses Steel's GPU lock, copies the Transfer project to a fresh
+directory and verifies the ACT checkpoint by SHA-256. To repeat a **frozen** test,
+reuse the same Transfer directory. Rerunning authoring trains new weights.
+
+- The tray stays fixed. Test 43 distinct new cube starts once each, with three
+  live runs each at the demo (215, −46) and prior offset (209, −46) in mm.
+- At both anchors, replay the demo actions (`expert`), each anchor's first live
+  action sequence (`open215`, `open209`), demo images with live joints (`demoRGB`),
+  and predictions from demo images and demo joints (`teacher`).
+- The report requires all 59 traces, checks the resets and independently scores
+  the 15-frame placement criterion. It compares anchor actions and controls
+  against NumPy inference or the corresponding action tape. Only the 43 new
+  starts count toward transfer. This local grid is a diagnostic once examined.
+
+The launcher prints the grid directory containing `plan.json`, `weights.sha256`
+and `scores.csv`. To rescore it without Metal, use the same checkout and Python
+environment with SciPy and the tabletop scene available.
+
+```bash
+VECLIB_MAXIMUM_THREADS=1 .venv/bin/python tests/act_grid.py report runs/act-grid.XXXXXX
+```
+
 ## 6. Recording hardware results
 
 Once steps 1–5 pass on Apple silicon, record the hardware model, macOS/Swift version, exact

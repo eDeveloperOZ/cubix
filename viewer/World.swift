@@ -575,13 +575,22 @@ final class World: ObservableObject {
     }
     #endif
 
-    func tick() throws {
+    // The disposable ACT grid can replay one recorded input per evaluation tick.
+    enum ReplayInput {
+        case action([Float])
+        case image([Float])
+    }
+
+    func tick(replay: ReplayInput? = nil) throws {
         guard running, let driver, let stage else { return }
         #if NATIVE
         guard !busy, let experiment else { return }
+        if replay != nil && (!visualRun || operation != "Evaluate" || n != 1 || interactive) {
+            throw ViewerError.load("Replay requires a single scripted visual evaluation")
+        }
         #endif
         let began = Timing.now
-        if let capture, let session {
+        if let capture, let session, replay == nil {
             let poses = session.bodyPoses()
             try capture.stage.player.renderScene.update(poses: poses)
             try sensor?.apply(capture.stage, poses: poses)
@@ -607,8 +616,11 @@ final class World: ObservableObject {
         }
         let decision = Timing.now
         let targets: [[Float]]
-        if visualRun {
+        if case .action(let action) = replay {
+            targets = [action]
+        } else if visualRun {
             #if NATIVE
+            if case .image(let image) = replay { experiment.image = image }
             targets = try experiment.act(states[step], step: step)
             #else
             guard let proposed = try request("rgbAct", ["q":states[step]]).targets else { throw ViewerError.load("Missing RGB action") }
