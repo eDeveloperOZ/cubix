@@ -200,7 +200,8 @@ let schema = try ObservationSchema(channels: [
     SensorChannel(id: "depth", kind: .depthGrid, width: 576),
 ])
 let flatObs = try schema.assemble(["joints": [0.1, -0.2], "depth": depthGrid])
-precondition(try schema.slice(flatObs, channel: "joints") == [0.1, -0.2])
+let slicedJoints = try schema.slice(flatObs, channel: "joints")
+precondition(slicedJoints == [0.1, -0.2])
 let multiCam = try MultiCameraObservation(joints: [0.1, -0.2], cameras: ["wrist": image, "fixed": image], simulationTime: 0.5)
 precondition(multiCam.cameras.count == 2)
 print("DepthGrid, ObservationSchema and MultiCameraObservation passed")
