@@ -9,3 +9,8 @@ runs/
 .swiftpm/
 .ruff_cache/
 examples/tabletop/assets/*.stl
+
+# Private launchers retained only in local workspaces.
+/Cubix Preview 01.command
+/Cubix Product.command
+/Cubix Studio Review.command

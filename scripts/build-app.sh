@@ -12,6 +12,8 @@ mkdir -p "$app"/{Resources,MacOS,Frameworks}
 cp "$MLX_ROOT"/lib/{libmlx.dylib,libjaccl.dylib,mlx.metallib} "$app/Frameworks/"
 cp -R "$products"/*.bundle "$resources/"
 cp LICENSE NOTICE "$resources/"
+cp docs/THIRD_PARTY.md "$resources/"
+cp docs/RELEASE.md "$resources/"
 bash scripts/app-icon.sh "$resources"
 cp "$source_dir/LICENSE" "$resources/LICENSE.mlx-swift"
 cp "$source_dir/Source/Cmlx/mlx-c/LICENSE" "$resources/LICENSE.mlx-c"
@@ -36,20 +38,7 @@ task.update(low=workspace.LOW.tolist(), high=workspace.HIGH.tolist(),
             demos=[row['mm'] for row in json.loads((root/'grid.json').read_text())])
 (root/'studio.json').write_text(json.dumps(task))
 PY
-cat > "$app/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>org.cubixrobotics.studio</string>
-<key>CFBundleIconFile</key><string>Cubix.icns</string>
-<key>CFBundleName</key><string>Cubix Studio</string>
-<key>CFBundleExecutable</key><string>Cubix Studio</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-PLIST
+python scripts/studio.py plist "$app/Info.plist"
 editor="$STEEL_METAL_PATH/Viewer/Sources/SteelViewerEditor"
 sources=()
 for file in "$editor"/*.swift; do
@@ -63,4 +52,8 @@ swiftc -target arm64-apple-macosx14.0 -swift-version 5 -package-name viewer -O -
     "${mlxFlags[@]}" viewer/*.swift Apps/CubixStudio/*.swift Sources/*/*.swift "${sources[@]}" \
     "${steelObjects[@]}" "${mlxObjects[@]}" -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -framework AVKit -o "$app/MacOS/Cubix Studio"
+python scripts/studio.py verify "$app/Info.plist"
+if [[ "${app%/Contents}" == "$PWD/.build/Cubix Studio.app" ]]; then
+    python scripts/studio.py fingerprint > .build/studio-inputs
+fi
 echo "Built ${app%/Contents}"

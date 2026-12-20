@@ -226,7 +226,7 @@ struct WorkspaceView: View {
 
     var footer: some View {
         HStack(spacing: 12) {
-            Text("Cubix Studio · Review").fontWeight(.semibold)
+            Text("Cubix Studio " + (Bundle.main.infoDictionary?["CubixRelease"] as? String ?? "")).fontWeight(.semibold)
             if !editor.scene.contactSummary.isEmpty {
                 Text(editor.scene.contactSummary).foregroundStyle(Color.detail)
                     .help("Saved collision geometry. Stock legacy assets use 4 arm shapes and 3.4 mm walls. Updated assets use 20 and 3.8 mm. Opening a scene keeps its geometry.")

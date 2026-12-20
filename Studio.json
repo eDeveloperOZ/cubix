@@ -1,0 +1,6 @@
+{
+  "bundleID": "org.cubixrobotics.studio",
+  "version": "0.2.0",
+  "build": 3,
+  "channel": "preview.1"
+}

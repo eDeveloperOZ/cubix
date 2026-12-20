@@ -5,9 +5,14 @@ if ! command -v uv >/dev/null; then export PATH="/opt/homebrew/bin:$HOME/.local/
 if [[ $(uname -sm) != "Darwin arm64" ]]; then echo "Cubix needs an Apple silicon Mac and a native Terminal." >&2; exit 1; fi
 command -v uv >/dev/null || { echo "Install uv first (brew install uv) and reopen Cubix." >&2; exit 1; }
 xcrun --find swift >/dev/null || { echo "Run xcode-select --install first." >&2; exit 1; }
-rev=0b8ca0ed1701fe8fa2762837487976920c57d829
-export CUBIX_CACHE="${CUBIX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cubix}"
-[[ $CUBIX_CACHE = /* ]] || { echo "CUBIX_CACHE must be absolute." >&2; exit 1; }
+source scripts/paths.sh
+if [[ ${CUBIX_NATIVE_BUILD:-0} == 1 ]]; then
+    toolchain=$(xcrun swiftc --version | head -1)
+    if ! echo "$toolchain" | awk '/Swift version/ { for(i=1; i<=NF; i++) if ($i=="version") { split($(i+1),v,"."); ok=(v[1]>6 || (v[1]==6 && v[2]>=4)) } } END { exit !ok }'; then
+        echo "Install Swift 6.4 or newer Command Line Tools. Found $toolchain." >&2
+        exit 1
+    fi
+fi
 if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
     export STEEL_METAL_PATH="$CUBIX_CACHE/steel-metal/$rev"
     root="$STEEL_METAL_PATH"
@@ -24,11 +29,16 @@ if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
 else
     root="$(cd "$STEEL_METAL_PATH" && pwd)"
     export STEEL_METAL_PATH="$root"
+    export STEEL_METAL_PATH="$root"
 fi
 mkdir -p .build
 signature="$( { printf '%s\n' "$root" "$PWD"; cat pyproject.toml "$root/python/pyproject.toml" scripts/build-constraints.txt; } | shasum -a 256 )"
 if [[ ! -x .venv/bin/cubix || ! -f .build/environment || "$(cat .build/environment)" != "$signature" ]]; then
     if [[ ! -d .venv ]]; then uv venv --python 3.12; fi
+    .venv/bin/python -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' || {
+        echo "This checkout needs a Python 3.12 .venv. Move the existing .venv aside and retry." >&2
+        exit 1
+    }
     uv pip install --python .venv/bin/python -c scripts/build-constraints.txt -e "$root/python" -e '.[learn,lerobot]'
     echo "$signature" > .build/environment
 fi

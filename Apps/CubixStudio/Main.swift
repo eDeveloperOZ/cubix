@@ -62,8 +62,8 @@ enum CubixStudio {
         let app = NSMenu()
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = app
         app.addItem(
-            withTitle: "About Cubix Studio", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
-            keyEquivalent: "")
+            withTitle: "About Cubix Studio", action: #selector(Preferences.about),
+            keyEquivalent: "").target = Preferences.shared
         app.addItem(withTitle: "Settings…", action: #selector(Preferences.show), keyEquivalent: ",").target =
             Preferences.shared
         app.addItem(.separator())
@@ -86,6 +86,13 @@ enum CubixStudio {
 
 @MainActor private final class Preferences: NSObject {
     static let shared = Preferences()
+    @objc func about() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationVersion: info["CubixRelease"] as? String ?? "",
+            .version: info["CFBundleVersion"] as? String ?? "",
+        ])
+    }
     @objc func show() {
         let dialog = NSAlert()
         dialog.messageText = "Default parallel worlds"
