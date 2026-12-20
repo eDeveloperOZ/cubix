@@ -6,6 +6,35 @@ observed results and any unverified boundary.
 
 ## Studio Developer Preview
 
+### Build 5 · Template placement
+
+On Apple M1, Build 4 blocked a base at the red cube (215, −46, 300) mm,
+including rotated placement and a table click at X 155. It reproduced a
+misleading load error on the bowl wall. The original click sequence is
+unknown. In both builds a direct click on the cube with SO-101 selected selects
+Cube without moving either body. The bowl center accepts the cube at
+Z 305.2 mm. Both numeric and click wall edits retain the old pose.
+
+After building the app, run the [preview checks](DEVELOPMENT.md#preview-verification)
+and the additional placement checks from the repository root.
+
+```bash
+CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app" ./tests/authoring.sh templatePlacements rimFeedback cavity starts geometry
+```
+
+A 10 mm grid at four rotations gave 624 blocked and 468 clear positions.
+The count describes the sweep. Assertions also cover the base core,
+partial proxies, duplicated facets, both containment directions, contact,
+a gap and 0.1 mm penetration. Four independent reset pose checks took a
+median 3.7 ms versus 1.2 ms before wider coverage on the development
+build (25 batches, CPU geometry only). Identical poses within one reset
+reuse the previous check after mapping each world into description frames.
+No result persists between resets.
+
+Visual checks compare meshes with primitives and skip mounting surfaces.
+Containment assumes closed meshes. Physics, including limitations on fast
+contacts, is unchanged by these checks. Verify unfamiliar assets in Build.
+
 ### Build 4 · Start geometry
 
 Build 3 opened the clean template at (0, 0, 300) mm with the arm selected.

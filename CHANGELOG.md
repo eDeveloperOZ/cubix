@@ -1,7 +1,10 @@
 # Changelog
 
-## Cubix Studio v0.2.0-preview.1 (build 4)
+## Cubix Studio v0.2.0-preview.1 (build 5)
 
+- Extended start checks to partially covered links and enclosed props.
+  Blocked placements name both items and keep the prior pose. The footer
+  displays the app bundle build number.
 - Removed automatic arm selection and checked start geometry during editing,
   after reopening and across all reset worlds. Added repair copies and a
   separate visual warning during Play for links missing collision shapes.

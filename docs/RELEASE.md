@@ -1,11 +1,11 @@
-# Cubix Studio v0.2.0-preview.1 (build 4)
+# Cubix Studio v0.2.0-preview.1 (build 5)
 
 Local Developer Preview candidate for Apple silicon. The intended tag is
 `v0.2.0-preview.1`. The local disk image is
-`Cubix-Studio-v0.2.0-preview.1-build4-arm64.dmg`. No public artifact,
+`Cubix-Studio-v0.2.0-preview.1-build5-arm64.dmg`. No public artifact,
 Developer ID signature or notarization accompanies this candidate.
 
-## Start validation in build 4
+## Start validation in build 5
 
 The template opens with no selection. Select the arm deliberately before
 moving it. An invalid edit leaves the previous pose in place. A saved
@@ -15,9 +15,17 @@ to work separately. Saved weights retain the original scene identity.
 A blocked start cannot run, even when testing an edited layout.
 
 Start checks use individual collision shapes at the initial joint poses.
-For links without colliders, including the SO-101 base and shoulder, Studio
-checks the visual triangles against box props and vessel walls and bottoms.
-The hollow interior stays available. Simulation resets are checked in every
+Studio checks visible link surfaces even if a collider covers only part
+of a link. It tests separate walls and bottoms to preserve the open cavity.
+The footer shows the bundle build number. To check placement in the
+template, select SO-101 and click the red cube. The selection changes to
+Cube and both positions stay fixed. With Cube selected, click near the
+inside edge of the bowl to see the warning. Click the flat center to
+place it inside.
+
+Checks cover visual triangles against supported primitives. They assume
+closed meshes for containment. They do not resolve arbitrary mesh pairs
+or add dynamic collision shapes to the base or shoulder. Simulation resets are checked in every
 world before the first observation. During Build playback a separate
 visual warning samples displayed poses four times per second. It cannot
 apply forces, detect every fast crossing or change physics in training.
