@@ -110,7 +110,7 @@ private func run(scene: URL, file: URL, policy: Policy?, window: Bool, seconds: 
         content.options.iterations = iterations
         content.capacity = SteelCapacity(maxRowsPerWorld: 256, maxContactPairsPerWorld: 96)
     } else {
-        let source = try SteelScene.load(from: scene)
+        let source = try SteelInput.load(from: scene)
         let (description, _) = try NewtonSceneConversion.description(of: source, lenient: false)
         content = try SimulationContent.description(description) { try Driver(trace, $0, policy: policy) }
     }

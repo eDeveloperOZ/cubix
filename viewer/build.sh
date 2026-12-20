@@ -15,10 +15,10 @@ python3 viewer/prepare_editor.py "$editor" .build/Editor
 sources=()
 for file in "$editor"/*.swift; do
     case "${file##*/}" in
-        EditorScene.swift|SceneEditor.swift|SceneEditorWindow.swift) file=".build/Editor/${file##*/}" ;;
+        EditorScene.swift|SceneEditor.swift|SceneEditorWindow.swift|EditorSolverSettings.swift|EditorSceneFolder.swift) file=".build/Editor/${file##*/}" ;;
     esac
     sources+=("$file")
 done
 swiftc -swift-version 5 -package-name viewer -O -emit-library -module-name CubixViewer -I "$products" \
-  viewer/*.swift "${sources[@]}" "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
+  viewer/*.swift Sources/CubixSteel/SteelInput.swift "${sources[@]}" "$products"/{SteelViewer,SteelViewerRender,MetalSimRenderer,Assets,Solver,Collision,Scene,Geometry,Utils}.o \
   -o .build/libCubixViewer.dylib

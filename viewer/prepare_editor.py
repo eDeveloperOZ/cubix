@@ -15,7 +15,9 @@ def adapt(file, *edits):
                 f"Incompatible Steel editor in {file}. Use the pinned build."
             )
         text = text.replace(old, new)
-    (output / file).write_text(text)
+    target = output / file
+    if not target.exists() or target.read_text() != text:
+        target.write_text(text)
 
 
 adapt(
@@ -177,4 +179,21 @@ adapt(
 
     func deleteSelection() throws {""",
     ),
+)
+
+# Solver settings are stored in the editor document, its standalone scene,
+# and each embedded robot or prop. Keep all three readers consistent.
+adapt(
+    "EditorSolverSettings.swift",
+    (
+        "        try Self.validate(options: options)",
+        """        try Self.validate(options: options)
+        let compatible = try SteelInput.options(options, file: "editor.json")""",
+    ),
+    ("defaultOptions.merging(options)", "defaultOptions.merging(compatible)"),
+)
+adapt(
+    "EditorSceneFolder.swift",
+    ("SteelScene.load(json: simulation,", "SteelInput.load(json: simulation,"),
+    ("SteelScene.load(json: json,", "SteelInput.load(json: json,"),
 )

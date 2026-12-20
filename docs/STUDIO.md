@@ -314,8 +314,13 @@ bounds the controller retains its last plan. Neither controller trains on arbitr
 
 The launchers use `~/.cache/cubix` for verified meshes and a pinned Steel checkout
 with its builds. Set an absolute `CUBIX_CACHE` to override the default, or use
-`XDG_CACHE_HOME` to change the parent. Until the editor is available upstream, the launcher pins the
-[Steel editor and joint controls fork](https://github.com/eDeveloperOZ/steel-metal/commit/0b8ca0ed1701fe8fa2762837487976920c57d829).
+`XDG_CACHE_HOME` to change the parent. The launcher pins the public
+[Steel editor and joint controls](https://github.com/skild-ai/steel-metal/commit/7b26b7710090424dbf8b76e7f762de7d121d95af).
+Older Cubix scenes with standard friction settings open without rewriting
+the original folder. Keep the original when saving a new copy. If a custom
+friction setting is unsupported, reopen it with the build that created it.
+See [solver compatibility](DEVELOPMENT.md#opening-earlier-cubix-scenes).
+
 The bridge compiles the editor with the matching Viewer modules. It applies checked
 Cubix changes to build-local copies in `.build/Editor`, leaving Steel's checkout intact. Custom
 `STEEL_METAL_PATH` checkouts must include SteelViewerEditor and RobotJointControls.

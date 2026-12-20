@@ -13,14 +13,14 @@ observe the cube, infer an end-effector pose, grasp objects or control physical 
 ## Manual setup for an external Steel checkout
 
 Use an Apple silicon Mac with Swift, the macOS SDK, Python 3.12 and uv. Build a
-[compatible Steel checkout](https://github.com/eDeveloperOZ/steel-metal/tree/0b8ca0ed1701fe8fa2762837487976920c57d829)
+[pinned upstream Steel checkout](https://github.com/skild-ai/steel-metal/tree/7b26b7710090424dbf8b76e7f762de7d121d95af)
 with Python bindings, Viewer and SteelViewerEditor. Keep its checkout outside this package. Set both paths to absolute paths.
 
 ```bash
 export STEEL_METAL_PATH="/path/to/steel-metal"
 export SCENE="/path/to/saved SO-101 scene"
 swift build -c release --package-path "$STEEL_METAL_PATH" --product SteelC
-swift build -c release --package-path "$STEEL_METAL_PATH/Viewer" --product steel-viewer
+swift build --force-resolved-versions -c release --package-path "$STEEL_METAL_PATH/Viewer" --product steel-viewer
 uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -e "$STEEL_METAL_PATH/python" -e '.[learn,lerobot,test]'
@@ -169,8 +169,33 @@ and verifies its SHA-256 before extraction. Keep the matching libmlx,
 libjaccl and mlx.metallib together in Frameworks. They have no interpreter
 dependency. The two Steel shader bundles supply .metal source for runtime
 compilation. The renderer revision comes from the pinned Steel Viewer's
-Package.resolved. The compiler's standalone `metal` executable is unnecessary.
+Package.resolved. Leave METAL_SIM_RENDERER_PATH unset for the default build.
+Steel and renderer revisions can be checked offline with Git in the cached
+checkout and its Viewer/.build/checkouts/metal-sim-renderer folder.
+The compiler's standalone `metal` executable is unnecessary.
 An empty cache needs network. A built application runs offline.
+
+### Opening earlier Cubix scenes
+
+Swift and the Python reference loader translate native solver overrides on
+read. Swift also checks the editor manifest and each embedded asset.
+The original files and their hashes stay intact. A new save uses the current
+Steel schema, so keep a copy when switching builds.
+
+* `newtonFixedNormal` maps to `patch` for an anchor of 0.2 and `point` for
+  zero. An omitted anchor defaults to zero with compliant contacts and
+  0.2 otherwise.
+* `newtonBisection`, `newtonBisectionDeSaxce` and `newtonCoulombNewton` map
+  to `bisection`, `bisectionDeSaxce` and `coulombNewton` with zero anchor.
+* The readers discard retired switches only at their old defaults. Unsupported
+  combinations such as disabled friction or enabled patch wrenches fail on
+  load. Use the original build to inspect those scenes.
+
+Run `tests/steel-input.sh` and `python -m pytest tests/test_steel_input.py`
+to check both translations against the same cases. Solver behavior can
+change across revisions. Recheck contact traces before comparing results.
+The stock SO-101 import still has no collision shapes for the base and
+shoulder. Initial placement checks in Studio do not add physical contacts.
 
 ### Isolated build and hardware acceptance
 

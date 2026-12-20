@@ -20,6 +20,9 @@ cp "$source_dir/Source/Cmlx/mlx-c/LICENSE" "$resources/LICENSE.mlx-c"
 cp "$PWD/.venv/lib/python3.12/site-packages/mlx-0.32.5.dist-info/licenses/LICENSE" "$resources/LICENSE.mlx"
 cp -f "$swiftmlx/.build/checkouts/swift-numerics/LICENSE.txt" "$resources/LICENSE.numerics"
 cp "$STEEL_METAL_PATH/LICENSE" "$resources/LICENSE.steel"
+cp "$STEEL_METAL_PATH/NOTICE" "$resources/NOTICE.steel"
+cp "$STEEL_METAL_PATH/Documentation/THIRD_PARTY_NOTICES.md" "$resources/THIRD_PARTY_NOTICES.steel.md"
+cp "$STEEL_METAL_PATH/Documentation/AUTHORS" "$resources/AUTHORS.steel"
 mkdir -p "$resources/tabletop"
 cp -RL examples/tabletop/{assets,*.json,scene.xml} "$resources/tabletop/"
 python scripts/arm.py "$resources/tabletop"
@@ -43,7 +46,7 @@ editor="$STEEL_METAL_PATH/Viewer/Sources/SteelViewerEditor"
 sources=()
 for file in "$editor"/*.swift; do
     case "${file##*/}" in
-        EditorScene.swift|SceneEditor.swift|SceneEditorWindow.swift) file=".build/Editor/${file##*/}" ;;
+        EditorScene.swift|SceneEditor.swift|SceneEditorWindow.swift|EditorSolverSettings.swift|EditorSceneFolder.swift) file=".build/Editor/${file##*/}" ;;
     esac
     sources+=("$file")
 done

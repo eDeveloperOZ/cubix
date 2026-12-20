@@ -51,7 +51,7 @@ final class SteelEnvironment {
 
     convenience init(scene: URL, joints: [String], worlds: Int) throws {
         guard (1...64).contains(worlds) else { throw RuntimeError.invalid("world count") }
-        let source = try SteelScene.load(from: scene)
+        let source = try SteelInput.load(from: scene)
         let (description, _) = try NewtonSceneConversion.description(of: source, lenient: false)
         try self.init(description: description, joints: joints, worlds: worlds)
     }

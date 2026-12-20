@@ -27,5 +27,5 @@ check_shaders() {
     fi
     echo "$target shaders OK"
 }
-check_shaders Solver 91a6c67393fb86ef43c5969badcdb16b3cb341f6d59c574e3cd1d4d978f7a2ee
-check_shaders Collision 9690761200fd363096044279c1486b46ad154ad4ba8e28132da6b6ec5075b9c1
+check_shaders Solver f911b389e8145309077259c1c8ccd6926b76c99b1e57ea56528e59170a32c8fd
+check_shaders Collision 64393b5ba043b9a17a607d6ce676e61627d821b1a20fdc8192c4d0ce5e93a5a2

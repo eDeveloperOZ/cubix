@@ -11,7 +11,7 @@ app="$root/Applications/Cubix Studio.app"
 ditto "$root/volume/Cubix Studio.app" "$app"
 plutil -lint "$app/Contents/Info.plist" >&2
 python3 "$(dirname "$0")/../scripts/studio.py" verify "$app/Contents/Info.plist" >&2
-for notice in LICENSE NOTICE LICENSE.steel LICENSE.mlx LICENSE.mlx-swift LICENSE.mlx-c LICENSE.numerics THIRD_PARTY.md RELEASE.md tabletop/assets/LICENSE.SO101; do
+for notice in LICENSE NOTICE LICENSE.steel NOTICE.steel THIRD_PARTY_NOTICES.steel.md AUTHORS.steel LICENSE.mlx LICENSE.mlx-swift LICENSE.mlx-c LICENSE.numerics THIRD_PARTY.md RELEASE.md tabletop/assets/LICENSE.SO101; do
     test -s "$app/Contents/Resources/$notice"
 done
 for robot in G1 SO101; do

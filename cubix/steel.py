@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 import numpy as np
 
@@ -15,6 +16,64 @@ def fingerprint(scene: Path, task: Path):
     return h.hexdigest()
 
 
+def _compatible_options(original):
+    """Mirror SteelInput.options, including defaults in old editor snapshots."""
+    options = original.copy()
+    defaults = {
+        "frictionEnabled": True,
+        "patchWrenchContacts": False,
+        "staticFrictionMaxRecoveryVelocity": 0.02,
+        "contactFrictionPositionIterations": -1,
+        "contactFrictionGapMax": "Infinity",
+        "contactSharedAnchor": False,
+        "contactFrictionSharedAnchor": False,
+        "freeRigidRollingFriction": None,
+        "freeRigidTorsionalFriction": None,
+        "contactProbeKernels": False,
+    }
+    for key, default in defaults.items():
+        saved = options.pop(key, default)
+        if saved != default or isinstance(saved, bool) != isinstance(default, bool):
+            raise ValueError(f"Unsupported legacy friction setting: {key}")
+    model = options.get("frictionModel")
+    names = {
+        "newtonBisection": "bisection",
+        "newtonBisectionDeSaxce": "bisectionDeSaxce",
+        "newtonCoulombNewton": "coulombNewton",
+    }
+    if model == "newtonFixedNormal":
+        fallback = 0 if options.get("contactCompliance") is True else 0.2
+        beta = options.pop("authoredFrictionAnchorBeta", fallback)
+        if type(beta) not in (int, float) or beta not in (0, 0.2):
+            raise ValueError("Unsupported legacy friction anchor")
+        options["frictionModel"] = "patch" if beta else "point"
+    elif model in names:
+        beta = options.pop("authoredFrictionAnchorBeta", 0)
+        if type(beta) not in (int, float) or beta != 0:
+            raise ValueError("Unsupported legacy coupled friction anchor")
+        options["frictionModel"] = names[model]
+    elif model == "steelMetal" or str(model).startswith("newton"):
+        raise ValueError(f"Unsupported legacy friction model: {model}")
+    elif "authoredFrictionAnchorBeta" in options:
+        raise ValueError("Unsupported legacy friction anchor")
+    return options
+
+
+def _load_scene(load, scene: Path, doc):
+    """The C API reads folders. Adapt older Cubix overrides in a temporary view."""
+    original = doc.get("steel_metal_solver") or {}
+    options = _compatible_options(original)
+    if options == original:
+        return load(str(scene))
+    with tempfile.TemporaryDirectory(prefix="cubix-scene-") as folder:
+        root = Path(folder)
+        (root / "scene.bin").symlink_to((scene / "scene.bin").resolve())
+        (root / "scene.json").write_text(
+            json.dumps(dict(doc, steel_metal_solver=options), allow_nan=False)
+        )
+        return load(folder)
+
+
 class Steel:
     def __init__(self, scene: Path, task: Reach, worlds: int):
         import steel_metal as sm
@@ -25,7 +84,7 @@ class Steel:
         if self.fps <= 0 or self.substeps <= 0 or worlds < 1:
             raise ValueError("Invalid timing or world count")
         self.sim = sm.Sim(
-            sm.load(str(scene)),
+            _load_scene(sm.load, scene, doc),
             worlds=worlds,
             preset="scene",
             dt=1 / (self.fps * self.substeps),

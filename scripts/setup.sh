@@ -14,7 +14,11 @@ if [[ ${CUBIX_NATIVE_BUILD:-0} == 1 ]]; then
     fi
 fi
 if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
-    export STEEL_METAL_PATH="$CUBIX_CACHE/steel-metal/$rev"
+    if [[ -n ${METAL_SIM_RENDERER_PATH:-} ]]; then
+        echo "Unset METAL_SIM_RENDERER_PATH for the pinned build, or supply an explicit STEEL_METAL_PATH for development." >&2
+        exit 1
+    fi
+    export STEEL_METAL_PATH="$steel_root"
     root="$STEEL_METAL_PATH"
     if [[ ! -e "$root/.git" ]]; then
         mkdir -p "$root"
@@ -22,7 +26,7 @@ if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
     fi
     if ! git -C "$root" rev-parse --verify HEAD >/dev/null 2>&1; then
         echo "Downloading Steel Metal for this Mac…"
-        git -C "$root" fetch --depth=1 https://github.com/eDeveloperOZ/steel-metal.git "$rev"
+        git -C "$root" fetch --no-tags --depth=1 "$steel_url" "$rev"
         git -C "$root" checkout --detach "$rev"
     fi
     [[ $(git -C "$root" rev-parse HEAD) = "$rev" ]] || { echo "Unexpected revision in $root" >&2; exit 1; }
@@ -51,7 +55,7 @@ if [[ ! -e "$root/Viewer/.build/release/SteelViewer.o" ]]; then
     echo "Building the Swift viewer…"
     swift build --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
 fi
-bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
+bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift Sources/CubixSteel/SteelInput.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
 if [[ ${CUBIX_NATIVE_BUILD:-0} != 1 && ( ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ) ]]; then
     ./viewer/build.sh
     echo "$bridgeid" > .build/bridge

@@ -6,7 +6,7 @@ notices travel with the app under Contents/Resources.
 
 | Component | Pinned source | Notice |
 | --- | --- | --- |
-| Steel Metal and viewer | eDeveloperOZ/steel-metal at 0b8ca0ed1701fe8fa2762837487976920c57d829, based on Skild AI's Steel | LICENSE.steel |
+| Steel Metal and viewer | skild-ai/steel-metal at 7b26b7710090424dbf8b76e7f762de7d121d95af | LICENSE.steel, NOTICE.steel, AUTHORS.steel and THIRD_PARTY_NOTICES.steel.md |
 | SO-101 model and meshes | TheRobotStudio/SO-ARM100 at 141aea7bcac2744d92998e30268c413202a56f96 | tabletop/assets/LICENSE.SO101 |
 | Editor robot catalog | SteelViewerEditor, including Unitree G1 catalog references | G1-LICENSE.txt and SO101-LICENSE.txt in the editor resource bundle |
 | MLX and Metal kernels | Apple MLX 0.32.5, macOS arm64 | LICENSE.mlx |
