@@ -40,7 +40,7 @@ struct PropPose: Equatable {
 // Separating-axis checks on individual collision primitives leave vessel interiors open.
 // Boxes are exact. Cylinder bases use a 64-sided outer prism (< 0.042 mm radial excess
 // on the template bowl). A contact within 0.01 mm is allowed for float ray round-off.
-private struct Solid {
+struct Solid {
     typealias V = SIMD3<Double>
     let name: String
     let center: V
@@ -48,6 +48,7 @@ private struct Solid {
     let edges: [V]
     let half: V
     let radius: Double?
+    var rounded: Double?
     static let tolerance = 0.00001
 
     init?(_ shape: SceneDescription.Shape, root: ScenePose) {
@@ -61,6 +62,18 @@ private struct Solid {
             edges = xyz
             half = h
             radius = nil
+        case .sphere(let r):
+            axes = xyz
+            edges = []
+            half = .zero
+            radius = nil
+            rounded = r
+        case .capsule(let r, let h):
+            axes = xyz
+            edges = []
+            half = V(0,0,h)
+            radius = nil
+            rounded = r
         case .cylinder(let r, let h, _):
             var normals = [xyz[2]]
             var directions = [xyz[2]]
@@ -78,6 +91,7 @@ private struct Solid {
     }
 
     func extent(_ n: V) -> Double {
+        if let rounded { return rounded + half.z * abs(simd_dot(n,axes[2])) }
         if let radius {
             let vertical = min(1, abs(simd_dot(n, axes[0])))
             let radial = sqrt(max(0, 1 - vertical * vertical))
@@ -92,6 +106,8 @@ private struct Solid {
     }
 
     func intersects(_ other: Self) -> Bool {
+        if let rounded { return sweptHit(other,rounded) }
+        if let r = other.rounded { return other.sweptHit(self,r) }
         let delta = other.center - center
         func separated(_ n: V) -> Bool {
             abs(simd_dot(n, delta)) >= extent(n) + other.extent(n) - Self.tolerance
@@ -109,6 +125,7 @@ private struct Solid {
     func surface(at point: V) -> Double? {
         var low = -Double.infinity
         var high = Double.infinity
+        guard rounded == nil else { return nil }
         let offset = V(point.x, point.y, 0) - center
         for (i, n) in axes.enumerated() {
             let d = simd_dot(offset, n)
@@ -141,19 +158,7 @@ extension SceneEntity {
 
 enum AuthoringGeometry {
     static func validate(_ item: SceneEntity, in scene: EditorScene) throws {
-        let parts = item.solids
-        guard !parts.isEmpty else { throw ViewerError.load("This object has no supported collision geometry.") }
-        for part in parts where part.center.z - part.extent(SIMD3(0, 0, 1)) < -Solid.tolerance {
-            throw ViewerError.load("\(item.name) crosses the floor. Raise its bottom height to 0 mm or higher.")
-        }
-        for other in scene.entities where other.id != item.id && other.kind != .robot {
-            for obstacle in other.solids where parts.contains(where: { $0.intersects(obstacle) }) {
-                let detail = obstacle.name.isEmpty ? "" : " · " + obstacle.name
-                throw ViewerError.load(
-                    "\(item.name) intersects \(other.name)\(detail). Change the position, height or rotation. The previous pose is unchanged."
-                )
-            }
-        }
+        try StartGeometry.validate(scene, replacing: item)
     }
 
     static func destination(_ point: SIMD3<Double>, on surface: SceneEntity?) throws -> SIMD3<Double> {

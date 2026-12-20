@@ -56,6 +56,7 @@ struct WorkspaceView: View {
         nonmutating set { desk.example = newValue }
     }
     @ViewState var welcome = true
+    @ViewState private var playWarning: String?
     private static let mark =
         NSImage(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("cubix-small.png")) ?? NSImage()
 
@@ -362,6 +363,7 @@ struct WorkspaceView: View {
                 Menu("Open saved experiment") {
                     ForEach(desk.records) { record in
                         Button(record.method + " · " + record.subtitle) { desk.review(record) }
+                        Button("Repair a copy · " + record.method + " · " + record.subtitle) { desk.repairCopy(record) }
                     }
                 }.padding(9).disabled(blocked || editor.preview != nil)
             }
@@ -458,6 +460,19 @@ struct WorkspaceView: View {
                 if mode == .build { BuildObserver(desk:desk,editor:editor,w:w) }
             }.controlSize(.small)
             Divider()
+            if mode == .build, let warning = edit ? editor.startIssue : playWarning {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(edit ? "Start blocked" : "Play · visual overlap").bold()
+                        Text(warning).fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.system(size: 13)).foregroundStyle(Color.orange)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.12))
+            }
             ZStack {
                 if mode == .build {
                     ViewerCanvas(
@@ -470,19 +485,24 @@ struct WorkspaceView: View {
                                 }
                             }
                         },
-                        onClick: editor.preview == nil
+                        onClick: editor.preview == nil && !editor.scene.isEmpty
                             ? { ray in
                                 desk.perform {
                                     try desk.checkFields()
                                     desk.cameraSelection = nil
+                                    desk.stageClickCount += 1
                                     try w.clickProp(ray)
                                 }
                             } : nil)
+                    .allowsHitTesting(!editor.scene.isEmpty)
                     if editor.scene.isEmpty {
                         if welcome {
                             chooser
                         } else {
                             Button("Use SO-101 template") { desk.template() }.controlSize(.large)
+                                .background {
+                                    if ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] == "emptyClick" { TemplateTarget() }
+                                }
                         }
                     } else if edit, let name = editor.selectedName {
                         VStack {
@@ -516,11 +536,19 @@ struct WorkspaceView: View {
             strip {
                 if let preview = editor.preview, mode == .build {
                     SimulationTransport(player: preview) { desk.previewOff() }
+                        .task {
+                            playWarning = nil
+                            while !Task.isCancelled, editor.preview != nil {
+                                playWarning = StartGeometry.previewWarning(
+                                    editor.scene, slots: editor.bodySlots, displayed: editor.displayedPoses)
+                                try? await Task.sleep(for: .milliseconds(250))
+                            }
+                        }
                 } else if mode == .build {
                     Label("Edit mode", systemImage: "pencil").foregroundStyle(Color.detail)
                     Spacer()
                     Button("Play", systemImage: "play.fill") { desk.play() }
-                        .keyboardShortcut(.space, modifiers: []).disabled(editor.scene.isEmpty || blocked)
+                        .keyboardShortcut(.space, modifiers: []).disabled(editor.scene.isEmpty || editor.startIssue != nil || blocked)
                     Spacer()
                     Text("Simulation off").foregroundStyle(Color.detail)
                 } else {
@@ -547,12 +575,18 @@ struct WorkspaceView: View {
                 } label: {
                     Label("Start empty", systemImage: "square.grid.3x3")
                 }
+                .background {
+                    if ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] == "emptyClick" { TemplateTarget() }
+                }
                 Button {
                     desk.template()
                 } label: {
                     Label("SO-101 template", systemImage: "cube")
                 }
                 .buttonStyle(.borderedProminent)
+                .background {
+                    if ProcessInfo.processInfo.environment["CUBIX_WORKSPACE_CHECK"] == "templateClick" { TemplateTarget() }
+                }
             }.controlSize(.large)
             Button("Open project…") { desk.open() }.buttonStyle(.link)
         }.padding(20).background(Color.chrome, in: RoundedRectangle(cornerRadius: 14)).shadow(radius: 14, y: 7)

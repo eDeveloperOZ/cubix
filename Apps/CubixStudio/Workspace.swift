@@ -28,6 +28,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
     @Published var buildViews = [Viewpoint]()
     @Published var example = false
     private var previousSelection: UUID?
+    var stageClickCount = 0
     var buildOrbit: OrbitCamera?
     private var savedGoal: Data?
     private var closer: NSWindowDelegate?
@@ -86,10 +87,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             let arm = try SceneEditor.importRobot(at: world.library.arm)
             try editor.addObject(EditorCatalog.table)
             try editor.addRobot(arm, name: "SO-101", catalogSource: CatalogRobotAssets.so101.upstreamModel)
-            let selected = editor.scene.entities.last?.id
             try editor.addObject(EditorCatalog.cube)
             if let bowl = world.library.objects.first { try editor.addObject(bowl) }
-            editor.select(selected)
+            editor.select(nil)
             isTemplate = true
             OrbitCamera(VisualCamera(target: SIMD3(0.08, 0, 0.36), distance: 0.98, azimuth: -0.94, elevation: 0.39))
                 .apply(to: editor.stage.renderer)
@@ -160,6 +160,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         try checkFields()
         previewOff()
         if world.mode == "Build" {
+            try StartGeometry.validate(editor.scene)
             guard !editor.scene.isEmpty else { throw ViewerError.load("Add a robot or use the SO-101 template first.") }
             try persist()
             let orbit = observer == "scene" ? nil : buildOrbit
@@ -406,7 +407,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         observer = manifest.camera ?? "scene"
         buildOrbit = observer == "scene" ? nil : manifest.orbit?.camera
         manifest.orbit?.camera.apply(to: editor.stage.renderer)
-        editor.select(manifest.selection)
+        editor.select(manifest.selection.flatMap { editor.scene.entity($0)?.kind == .robot ? nil : $0 })
         editor.stage.beforeFrame = nil
         world.stage = nil
         world.session = nil
@@ -431,6 +432,14 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             refresh()
         }
     }
+    func repairCopy(_ record: ModelRecord) {
+        guard confirm() else { return }
+        perform {
+            let url = automatic()
+            try reset(url, WorkspaceIndex.wrap(record.scene, in: url))
+            world.status = "Working copy · Adjust the starting layout in Build"
+        }
+    }
     func review(_ record: ModelRecord) { perform { try inspect(record) } }
     func testLayout(_ record: ModelRecord) { perform { try inspect(record, currentLayout: true) } }
     func inspect(_ record: ModelRecord, currentLayout: Bool = false) throws {
@@ -445,6 +454,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         guard !world.running, records.contains(where: {
             $0.id == record.id && $0.run == record.run && $0.scene == record.scene && $0.method == record.method
         }) else { throw ViewerError.load("Select a saved experiment in this project.") }
+        if currentLayout, let active = index.active {
+            try StartGeometry.validate(EditorScene.load(from: WorkspaceIndex.scene(active, in: root)))
+        }
         let copy = try record.stage(in: world.folder)
         do {
             let scene = try EditorScene.load(from: copy)
@@ -512,10 +524,11 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             window.setContentSize(NSSize(width: 1152, height: 720))
             switch command {
             case "watchWindow", "compareWindow": exerciseReview(window, mode: command)
+            case "templateClick", "emptyClick": exerciseTemplate(window, empty: command == "emptyClick")
             case "typing": checkTyping(window)
             case "ui": exerciseUI(window)
             case "tour", "quick": exerciseMotion(command)
-            case "screen", "evaluate", "empty","layoutScreen","cameraUI","prop","goalUI": capture(window, name: command)
+            case "warning", "screen", "evaluate", "empty","layoutScreen","cameraUI","prop","goalUI": capture(window, name: command)
             default: break
             }
         }

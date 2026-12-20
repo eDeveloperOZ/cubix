@@ -46,6 +46,7 @@ struct Project {
     var taskFile: URL { directory.appendingPathComponent("cubix-task.json") }
 
     init(directory: URL, names: [String], limits: [[Double]]) throws {
+        try StartGeometry.validate(EditorScene.load(from: directory))
         self.directory = directory
         self.names = names
         bounds = limits.map { $0.map(Float.init) }

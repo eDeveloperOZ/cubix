@@ -19,6 +19,7 @@ for mode in "$@"; do
     CUBIX_NO_PYTHON=1 CUBIX_SCENES="$trial/Scenes" CUBIX_WORKSPACE_CHECK="$mode" CUBIX_QUIT_AFTER=7 \
         "$STEEL_METAL_PATH/Tools/gpu_lock.sh" "$app" --run "$dir"
     case "$mode" in
+        templateClick|emptyClick) test -s "$dir/click-ok" && test -s "$dir/templateClick.png" || exit 1 ;;
         typing) test -s "$dir/typed-ok" ;;
         prop|goalUI|cameraUI) test -s "$dir/$mode.png" ;;
     esac

@@ -5,6 +5,7 @@ import SteelViewer
 // snapshot. Import only movable poses from the selected workspace revision.
 extension EditorScene {
     func applyingStartPoses(from current: EditorScene) throws -> EditorScene {
+        try StartGeometry.validate(current)
         guard entities.count == current.entities.count else {
             throw ViewerError.load(
                 "Objects were added or removed. Replay the original scene or restore the same objects.")
@@ -41,6 +42,7 @@ extension EditorScene {
         for id in moved {
             if let item = result.entity(id) { try AuthoringGeometry.validate(item, in: result) }
         }
+        try StartGeometry.validate(result)
         return result
     }
 }

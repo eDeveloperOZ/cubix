@@ -107,8 +107,48 @@ extension Workspace {
         case "cameras":
             try verifyCameras()
             return true
+        case "starts":
+            try verifyStart()
+            return true
+        case "templateClick", "emptyClick":
+            return false
+        case "repair":
+            let source = base.appendingPathComponent("Existing")
+            let saved = try snapshotFiles(source)
+            try load(source)
+            guard let record = records.first, editor.startIssue != nil else { throw ViewerError.load("Missing invalid archive") }
+            for current in [true,false] {
+                do {
+                    try inspect(record,currentLayout:current)
+                    throw RuntimeError.invalid("Invalid replay")
+                } catch let error as ViewerError {
+                    try check(StartGeometry.message(error).contains("intersects"),"Unexpected archive error")
+                }
+            }
+            repairCopy(record)
+            guard location != source, let arm = editor.scene.entities.first(where: { $0.kind == .robot }) else {
+                throw ViewerError.load("Could not copy archive")
+            }
+            editor.select(arm.id)
+            try editor.configureSelection(position:SIMD3(0,0,0.3),rotation:.zero,fixed:true,size:nil)
+            try persist()
+            guard let location else { throw ViewerError.load("Missing repair") }
+            try load(location)
+            try check(editor.startIssue == nil && index.versions.count == 2 && !records.isEmpty,"Lost history")
+            try switchMode("Task")
+            try check(try snapshotFiles(source) == saved,"Original archive changed")
+            print("Archived original and current start blocked. Repair copy reopened with history and valid Task.")
+            return true
+        case "warning":
+            try load(base.appendingPathComponent("Existing"))
+            guard let issue = editor.startIssue else { throw ViewerError.load("Expected a Start warning") }
+            print("Blocked:",issue)
+            return false
         case "screen":
             template()
+            guard editor.startIssue == nil, editor.scene.entities.count == 4 else {
+                throw ViewerError.load(world.issue ?? editor.startIssue ?? "Invalid template")
+            }
             return false
         case "ui":
             template()
@@ -132,6 +172,8 @@ extension Workspace {
         case "create":
             try check(editor.scene.isEmpty, "Expected a new project")
             template()
+            try check(editor.selectedID == nil, "Template armed a placement")
+            editor.select(editor.scene.entities.first { $0.kind == .robot }?.id)
             let selected = editor.selectedID
             try check(selected != nil && dirty, "Template selection")
             play()

@@ -92,9 +92,51 @@ adapt(
 adapt(
     "SceneEditor.swift",
     (
+        "    @Published private(set) var scene = EditorScene()",
+        """    private(set) var startIssue: String?
+    @Published private(set) var scene = EditorScene() {
+        didSet {
+            #if NATIVE
+            startIssue = StartGeometry.issue(scene)
+            #endif
+        }
+    }""",
+    ),
+    (
+        "try replaceScene(loaded, frameContents: true)",
+        "try replaceScene(loaded, frameContents: true, restoring: true)",
+    ),
+    (
+        "private func replaceScene(_ changed: EditorScene, frameContents: Bool = false) throws {",
+        """private func replaceScene(_ changed: EditorScene, frameContents: Bool = false, restoring: Bool = false) throws {
+        #if NATIVE
+        if !restoring && changed.entities.count >= scene.entities.count { try StartGeometry.validate(changed) }
+        #endif""",
+    ),
+    (
+        "                    let solverBody = bodies[body]",
+        """                    guard bodies.indices.contains(body) else { throw ViewerError.load("Incomplete editor body map.") }
+                    let solverBody = bodies[body]""",
+    ),
+    (
+        "        var updated = poses",
+        """        #if NATIVE
+        try StartGeometry.validate(changed)
+        #endif
+        var updated = poses""",
+    ),
+    (
+        "            let authored = scene",
+        """            let authored = scene
+            #if NATIVE
+            try StartGeometry.validate(authored)
+            #endif""",
+    ),
+    (
         "    private var poses: [Transform] = []",
         """    private var poses: [Transform] = []
     // Fast editor placement only updates these poses, not the paused solver.
+    var bodySlots: [Int] { editPlayer?.session.content.solverBodyOfDescriptionBody ?? [] }
     var displayedPoses: [Transform] {
         preview == nil ? poses : (stage.player.renderScene.shownPoses?.poses() ?? poses)
     }""",

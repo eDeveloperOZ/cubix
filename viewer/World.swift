@@ -159,6 +159,8 @@ final class World: ObservableObject {
     func request(_ op: String, _ payload: [String: Any] = [:]) throws -> WorldReply {
         guard let project else { throw ViewerError.load("Create a task from Build first") }
         #if NATIVE
+        try StartGeometry.validate(editor.scene)
+        try StartGeometry.validate(scene)
         let reply: WorldReply
         if op == "open" {
             let saved = try Project(directory:project,names:joints.map { "\($0.robot)/\($0.name)" },
@@ -202,6 +204,10 @@ final class World: ObservableObject {
     #if NATIVE
     func fitCamera() {
         guard let experiment, !running else { return }
+        do {
+            try StartGeometry.validate(editor.scene)
+            try StartGeometry.validate(scene)
+        } catch { issue = StartGeometry.message(error); return }
         guard let camera = task.observation else {
             issue = "Select an RGB observation in Task first."
             return
@@ -252,6 +258,9 @@ final class World: ObservableObject {
         if editor.preview != nil { try editor.togglePreview() }
         guard !editor.scene.isEmpty else { throw ViewerError.load("Add a robot first. Use Add Robot → SO-101 for joint reaching.") }
         let authored = editor.scene
+        #if NATIVE
+        try StartGeometry.validate(authored)
+        #endif
         var found = [RobotJointControls.Joint]()
         _ = try SimulationContent.description(authored.description) { compiled in
             found = RobotJointControls(scene: authored, compiled: compiled).joints.filter(\.angular)
@@ -360,6 +369,9 @@ final class World: ObservableObject {
         pickingTarget = nil
         showingGoal = goal
         let sim = try SimulationSession(content: content, backend: .metal)
+        #if NATIVE
+        if !goal { try StartGeometry.checkReset(layout, sim) }
+        #endif
         let view = try ViewerStage.session(sim, of: content, playing: false, drawsCollision: false)
         guard let controller = content.controller as? BatchDriver, sim.worlds == count else {
             throw ViewerError.load("Cannot replicate this scene")
@@ -404,6 +416,8 @@ final class World: ObservableObject {
     func run(_ kind: String, timed: Bool = true) throws {
         stop()
         #if NATIVE
+        try StartGeometry.validate(editor.scene)
+        try StartGeometry.validate(scene)
         interactive = timed
         #endif
         visualRun = kind == "Evaluate" && selected == "RGB"
