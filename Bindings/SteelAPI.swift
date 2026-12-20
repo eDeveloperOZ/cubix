@@ -44,3 +44,62 @@ public func step(
 public func closeEnvironment(_ handle: UnsafeMutableRawPointer) {
     Unmanaged<SteelEnvironment>.fromOpaque(handle).release()
 }
+
+@_cdecl("cubix_abi_version")
+public func abiVersion() -> Int32 {
+    2
+}
+
+@_cdecl("cubix_info")
+public func environmentInfo(
+    _ handle: UnsafeMutableRawPointer,
+    _ outWorlds: UnsafeMutablePointer<Int32>,
+    _ outJoints: UnsafeMutablePointer<Int32>
+) -> Int32 {
+    let env = Unmanaged<SteelEnvironment>.fromOpaque(handle).takeUnretainedValue()
+    outWorlds.pointee = Int32(env.session.worlds)
+    outJoints.pointee = Int32(env.driver.dofs.count)
+    return 0
+}
+
+@_cdecl("cubix_joint_limits")
+public func jointLimits(
+    _ handle: UnsafeMutableRawPointer,
+    _ outLow: UnsafeMutablePointer<Float>,
+    _ outHigh: UnsafeMutablePointer<Float>,
+    _ count: Int32
+) -> Int32 {
+    let env = Unmanaged<SteelEnvironment>.fromOpaque(handle).takeUnretainedValue()
+    guard Int(count) == env.limits.count else { return 1 }
+    for (i, range) in env.limits.enumerated() {
+        outLow.advanced(by: i).pointee = range.lowerBound
+        outHigh.advanced(by: i).pointee = range.upperBound
+    }
+    return 0
+}
+
+@_cdecl("cubix_body_poses")
+public func bodyPoses(
+    _ handle: UnsafeMutableRawPointer,
+    _ names: UnsafePointer<CChar>,
+    _ outPoses: UnsafeMutablePointer<Float>,
+    _ count: Int32
+) -> Int32 {
+    let env = Unmanaged<SteelEnvironment>.fromOpaque(handle).takeUnretainedValue()
+    let list = String(cString: names).components(separatedBy: "\n").filter { !$0.isEmpty }
+    let expected = env.session.worlds * list.count * 7
+    guard !list.isEmpty, Int(count) == expected else { return 1 }
+    do {
+        let poses = try env.bodyPoses(named: list)
+        var offset = 0
+        for world in poses {
+            for body in world {
+                outPoses.advanced(by: offset).update(from: body, count: 7)
+                offset += 7
+            }
+        }
+        return 0
+    } catch {
+        return 2
+    }
+}

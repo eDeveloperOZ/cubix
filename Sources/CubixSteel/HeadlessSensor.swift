@@ -57,3 +57,43 @@ final class HeadlessSensor {
         return try CameraObservation(joints: joints, bgra: image.pixels, stride: image.bytesPerRow, sensor: &grid)
     }
 }
+
+/// Synchronized multi-camera offscreen sensor rendering multiple fixed viewpoints
+/// against the exact same pre-action pose snapshot without advancing the solver.
+@MainActor
+final class MultiCameraHeadlessSensor {
+    let cameras: [FixedSensorCamera]
+    private let capture: HeadlessCapture
+    private var grid = RGBGrid()
+
+    init(session: SimulationSession, cameras: [FixedSensorCamera], ids: [String]) throws {
+        guard session.worlds == 1, !ids.isEmpty, Set(ids).count == ids.count,
+            Set(cameras.map(\.id)).count == cameras.count
+        else { throw RuntimeError.invalid("multi-camera selection") }
+        let selected = try ids.map { id -> FixedSensorCamera in
+            guard let camera = cameras.first(where: { $0.id == id }),
+                (1..<180).contains(camera.verticalFOV),
+                simd_length(camera.eye - camera.target).isFinite,
+                hypot(camera.eye.x - camera.target.x, camera.eye.y - camera.target.y) > 0.0001
+            else { throw RuntimeError.invalid("fixed camera " + id) }
+            return camera
+        }
+        self.cameras = selected
+        let stage = try ViewerStage.session(session, of: session.content, playing: false, drawsCollision: false)
+        capture = HeadlessCapture(stage: stage, width: 640, height: 360)
+    }
+
+    func observe(poses: [Transform], joints: [Float], simulationTime: Double) throws -> MultiCameraObservation {
+        let stage = capture.stage
+        try stage.player.renderScene.update(poses: poses)
+        let offset = stage.player.renderScene.worldOffsets[0]
+        var views = [String: [Float]]()
+        for camera in cameras {
+            stage.renderer.verticalFieldOfView = camera.verticalFOV
+            stage.renderer.setCamera(position: camera.eye + offset, target: camera.target + offset, up: SIMD3(0, 0, 1))
+            let image = try capture.render()
+            views[camera.id] = try grid.observe(bgra: image.pixels, stride: image.bytesPerRow)
+        }
+        return try MultiCameraObservation(joints: joints, cameras: views, simulationTime: simulationTime)
+    }
+}

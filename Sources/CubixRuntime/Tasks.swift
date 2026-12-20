@@ -25,9 +25,14 @@ public struct Feedback: JointController {
     }
 }
 
-public struct Score {
+public struct Score: Equatable {
     public let success: Bool
     public let reward: Float
+
+    public init(success: Bool, reward: Float) {
+        self.success = success
+        self.reward = reward
+    }
 }
 
 public struct PoseTolerance {
@@ -43,9 +48,19 @@ public enum Objective {
     case joints(goals: Batch, tolerance: Float)
     case poses([PoseTolerance])
     case placement
+    case relativePoses([RelativePoseTolerance])
+    case stages([StageGoal])
 
     // Each row includes reset followed by post-action observations.
     public func score(_ frames: [Batch], hold: Int) throws -> [Score] {
+        switch self {
+        case .relativePoses(let limits):
+            return try ManipulationObjective.scoreRelative(frames, tolerances: limits, hold: hold).map(\.score)
+        case .stages(let goals):
+            return try ManipulationObjective.scoreStages(frames, stages: goals, hold: hold).map(\.score)
+        default:
+            break
+        }
         guard let first = frames.first, let width = first.first?.count, width > 0,
             hold > 0, frames.count > hold,
             frames.allSatisfy({ batch in
@@ -113,6 +128,8 @@ public enum Objective {
                 }
                 return Score(
                     success: ok, reward: (lifted ? 1 : 0) + (ok ? 2 : 0) - min(error / Float(hold) * 25, 1))
+            case .relativePoses, .stages:
+                throw RuntimeError.invalid("unreachable objective case")
             }
         }
     }

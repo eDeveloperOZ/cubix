@@ -15,21 +15,21 @@ struct TrajectoryRound: Equatable {
     let worlds: Int
     let motion: [Motion]
 
-    init(success: [Float], samples: [Float], targets: Int) throws {
+    init(success: [Float], samples: [Float], targets: Int, channels: Int = 6) throws {
         let n = success.count
-        guard n > 0, targets > 0, success.allSatisfy({ $0 == 0 || $0 == 1 }),
-            samples.count / 6 / n >= 2 * targets, samples.count.isMultiple(of: 6 * targets * n),
+        guard n > 0, targets > 0, channels >= 6, success.allSatisfy({ $0 == 0 || $0 == 1 }),
+            samples.count / channels / n >= 2 * targets, samples.count.isMultiple(of: channels * targets * n),
             samples.allSatisfy(\.isFinite)
         else { throw RuntimeError.invalid("trajectory round") }
 
         worlds = n
         passed = success.filter { $0 == 1 }.count
-        let stride = 6 * targets * n
+        let stride = channels * targets * n
         func position(_ i: Int) -> SIMD3<Float> { SIMD3(samples[i], samples[i + 1], samples[i + 2]) }
         motion = (0..<targets).map { target in
             var result = Motion()
             for world in 0..<n {
-                let start = (world * targets + target) * 6
+                let start = (world * targets + target) * channels
                 let reset = position(start)
                 var mm: Float = 0
                 var angle: Float = 0
@@ -63,13 +63,15 @@ extension NativeExperiment {
         let url = run.appendingPathComponent("Trajectory-Train.safetensors")
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let (arrays, info) = try loadArraysAndMetadata(url: url)
+        let channels = task.objects?.usesRelativeChannels == true ? 7 : 6
         guard info["task"] == run.lastPathComponent, info["scene"] == project.scene,
             info["joints"] == project.names.joined(separator: ","), info["architecture"] == "Trajectory-v1",
             let targets = task.objects?.count, let success = arrays["success"], let samples = arrays["samples"],
             success.dtype == .float32, success.ndim == 1, samples.dtype == .float32,
-            samples.shape == [task.horizon + 1, success.size, targets, 6]
+            samples.shape == [task.horizon + 1, success.size, targets, channels]
         else { throw RuntimeError.invalid("recorded trajectory data") }
         return try TrajectoryRound(
-            success: success.asArray(Float.self), samples: samples.asArray(Float.self), targets: targets)
+            success: success.asArray(Float.self), samples: samples.asArray(Float.self),
+            targets: targets, channels: channels)
     }
 }

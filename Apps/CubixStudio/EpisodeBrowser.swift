@@ -35,6 +35,16 @@ struct EpisodeBrowser: View {
                 Text(row.run.path == current?.path ? "Current task" : "Earlier task · Scene v\(row.version)")
                     .foregroundStyle(Color.detail)
                 EpisodeSummary(row: row).id(row.id)
+                Picker(
+                    "Split",
+                    selection: Binding(
+                        get: { EpisodeCuration.split(for: row.id) },
+                        set: { next in try? EpisodeCuration.set(next, for: row.id) })
+                ) {
+                    ForEach(EpisodeSplit.allCases, id: \.self) { split in
+                        Text(split.label).tag(split)
+                    }
+                }.pickerStyle(.segmented)
                 if row.movie != nil {
                     PlaybackButton("Watch recording") { playing = row }
                     Text("Plays saved video without running a controller.").foregroundStyle(Color.detail)

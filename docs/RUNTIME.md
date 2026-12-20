@@ -44,6 +44,24 @@ let scores = try Objective.joints(goals: [[0.2], [0.2]], tolerance: 0.05)
 - `ResetStream(seed:round:)` reproduces the placement stream. Use round
   zero for evaluation and positive rounds for training.
   `mergeRollouts(_:horizon:)` interleaves streams by time before training.
+- `ManipulationObjective` (`Sources/CubixRuntime/Manipulation.swift`) adds
+  `RelativePoseTolerance`, `StageGoal`, `Objective.relativePoses` and
+  `Objective.stages` on 7-channel targets (`[relX, relY, relZ, posErrMM,
+  angErrDeg, approachM, contactFlag]`), matching Python `cubix.objectives`.
+- `ActionChunkBuffer` (`Sources/CubixRuntime/Chunking.swift`) provides
+  deterministic exponential temporal ensembling (`w(age) = exp(-decay * age)`)
+  for action-chunked policies (`ACT`), matching `cubix.act.ActionChunkBuffer`.
+- `WorldLifecycle` (`Sources/CubixRuntime/Lifecycle.swift`) tracks per-world
+  termination, truncation and `resetMask` across vectorized batches, matching
+  `cubix.env.WorldLifecycle`.
+- `ObservationSchema`, `SensorChannel`, `DepthGrid` and
+  `MultiCameraObservation` (`Sources/CubixRuntime/Sensor.swift`) define
+  versioned multi-sensor contracts matching `cubix.sensors`.
+- `SplitManifest`, `ConditionMetrics` and `EvaluationReport`
+  (`Sources/CubixRuntime/Evaluation.swift`) freeze disjoint train/validation/
+  held-out splits via `ResetStream` and publish explicit denominators, matching
+  `cubix.evaluate`. Cross-language parity is checked via
+  `swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`.
 
 ## Headless integration
 
@@ -66,6 +84,15 @@ order and task configuration. It does not contain a Studio experiment.
 4. Use `cubix_close` exactly once. Python's context manager handles this.
    The Python JointReach wrapper adds seeded goals, per-step reward, hold
    and termination. The C API returns state only.
+5. **Additive C ABI v2:** `cubix_abi_version()` returns `2`. Call
+   `cubix_info(handle, &worlds, &joints)` and
+   `cubix_joint_limits(handle, low, high, joints)` to introspect handles, and
+   `cubix_body_poses(handle, names_lf, out, worlds * bodies * 7)` to read
+   description-frame `(x, y, z, qw, qx, qy, qz)` body poses across all worlds.
+   `cubix/native.py` detects ABI v2 automatically and falls back cleanly to v1.
+6. **Extensible Python tasks:** `cubix.make("Planar2DOF", device="cpu")`
+   instantiates the built-in non-SO-101 2-DOF fixture; `cubix.register_task`
+   registers external task factories discoverable via `cubix.list_tasks()`.
 
 ## Studio project storage
 
@@ -77,6 +104,8 @@ The existing `Project` digest and `NativeExperiment.load` validation stay in
 force. Task text changes select another experiment directory. The navigator
 indexes models and recording counts across those directories and their
 checkpoint histories. Counts describe the recordings in that task folder.
+Optional `curation.json` files inside an experiment directory assign episodes
+to `train`, `held_out` or `excluded` without mutating recordings or v1 hashes.
 
 Review copies the authored scene and selected experiment into the current
 process's scratch directory before configuring the task and loading weights.
@@ -90,7 +119,8 @@ review validates the staged checkpoint against its training scene and task
 before applying free-object poses in memory. A placement plan uses the new
 start. Save As and export are disabled for this temporary arrangement.
 Fixed-start scores are scoped to the selected record and SHA-256 of its
-staged weights. See [the walkthrough](STUDIO.md#test-a-saved-controller-after-moving-a-prop).
+staged weights, alongside optional `Shuffled-RGB` negative-control runs.
+See [the walkthrough](STUDIO.md#test-a-saved-controller-after-moving-a-prop).
 
 ## Inside Studio
 
@@ -99,16 +129,20 @@ package-scoped types. These are **internal integration points**, with no
 binary stability guarantee. Keep SwiftUI changes at the `World` boundary.
 
 - On the main actor use `World.change`, `choose`, `saveTask`, `run`,
-  `fitCamera`, `selectCamera` and `stop`. Observe `running`, `busy`,
+  `fitCamera`, `fitACT`, `selectCamera` and `stop`. Observe `running`, `busy`,
   `status`, `issue`, `policies` and `successes`. Use timed runs for UI.
   Stop requests cooperative cancellation. Wait for idle before starting
   another job or replacing its project. Keep one owner of each experiment.
 - The viewer owns preview and stepping. `JointDriver` and `SteelEnvironment`
-  share the action convention. For additional models extend `LearnedPolicy`,
-  add a distinct method name, validate shapes and version metadata, and add
-  recorded predictions and a closed-loop test. Keep checkpoint I/O at job
-  boundaries. Use [task identity and shapes](MIGRATION.md#checkpoint-contract).
+  share the action convention. `LearnedPolicy` supports `Imitation`, `RL`,
+  `PPO` (`PPO-v1`), `RGB`, `ACT` (`ACT-v1`), `Trajectory` and `Placement`.
+  For additional models extend `LearnedPolicy`, add a distinct method name,
+  validate shapes and version metadata, and add recorded predictions and a
+  closed-loop test. Keep checkpoint I/O at job boundaries. Use
+  [task identity and shapes](MIGRATION.md#checkpoint-contract).
 - Open a complete project folder by UUID. A different scene or goal must
   select its own experiment. Never discover weights by the newest filename.
   Keep camera IDs separate from the observer. The optional dataset adapter
   can fail independently after the native recording is complete.
+- See [the Apple silicon verification playbook](APPLE_SILICON_CHECKLIST.md) for
+  building and validating the full native stack on Apple silicon hardware.

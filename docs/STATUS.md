@@ -4,6 +4,26 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-20 · Full-stack maturity (`feat/full-stack-maturity`)
+
+Branch `feat/full-stack-maturity` adds relative/contact/multi-stage manipulation
+scoring, `ActionChunkBuffer` temporal ensembling, `WorldLifecycle`, multi-sensor
+contracts, frozen `SplitManifest`/`EvaluationReport`, `EmbodimentContract` and
+multi-episode LeRobot v3 tools, the non-SO-101 `Planar2DOF` conformance fixture,
+C ABI v2 extensions, MLX Swift `ACT`/`PPO`/`ShuffledFrameControl`, and Studio/CLI
+integration.
+
+- Verified on Linux (`ubuntu-24.04` + local Python 3.12): `python3 tests/public_tree.py`,
+  `python -m pytest -q` (120 tests including cross-language golden parity and static Swift
+  contract checks), `cubix conformance`, and stdlib-only `import cubix`.
+- Verified on GitHub Actions `macos-15`: `swift run -c release RuntimeChecks` and
+  `swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`.
+- **Unverified boundary (pending on Apple silicon Mac):** `./scripts/check-swift.sh`,
+  `./scripts/build-runtime.sh`, `./scripts/build-app.sh`, Metal GPU `ACT`/`PPO` training,
+  C ABI v2 `body_poses` on Steel, and Studio UI/hardware suites. Run
+  [the Apple silicon verification playbook](APPLE_SILICON_CHECKLIST.md) before claiming
+  native hardware validation or merging to `main`.
+
 ## Studio Developer Preview
 
 ### Build 5 · Template placement

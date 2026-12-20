@@ -150,6 +150,15 @@ def main():
     reader.add_argument("dataset", type=Path)
     reader.add_argument("--episode", type=int, required=True)
     reader.add_argument("--output", type=Path, required=True)
+    sub.add_parser("conformance", help="Run GPU-free developer conformance checks")
+    dinfo = sub.add_parser("dataset-info", help="Inspect a local LeRobotDataset v3.0 folder")
+    dinfo.add_argument("dataset", type=Path)
+    trim = sub.add_parser("trim-episode", help="Trim one local v3 numeric episode into a new NPZ")
+    trim.add_argument("dataset", type=Path)
+    trim.add_argument("--episode", type=int, required=True)
+    trim.add_argument("--start", type=int, required=True)
+    trim.add_argument("--end", type=int, default=None)
+    trim.add_argument("--output", type=Path, required=True)
     for verb in ("all", "demo", "train", "evaluate", "view"):
         cmd = sub.add_parser(verb)
         cmd.add_argument("scene", type=Path)
@@ -172,6 +181,39 @@ def main():
             cmd.add_argument("--worlds", default=32, type=int)
         cmd.add_argument("--seed", default=None if verb == "evaluate" else 42, type=int)
     args = parser.parse_args()
+    if args.command == "conformance":
+        from .conformance import run_all_conformance
+
+        print(json.dumps(run_all_conformance(), indent=2, sort_keys=True))
+        return
+    if args.command == "dataset-info":
+        from .lerobot import list_episodes
+
+        info = json.loads((args.dataset / "meta/info.json").read_text())
+        episodes = list_episodes(args.dataset)
+        print(
+            json.dumps(
+                {
+                    "codebase_version": info.get("codebase_version"),
+                    "fps": info.get("fps"),
+                    "robot_type": info.get("robot_type"),
+                    "episodes": episodes,
+                    "total_frames": info.get("total_frames"),
+                    "splits": info.get("splits"),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return
+    if args.command == "trim-episode":
+        from .lerobot import read_episode, trim_episode
+
+        ep = trim_episode(read_episode(args.dataset, args.episode), args.start, args.end)
+        with args.output.open("xb") as f:
+            np.savez_compressed(f, **ep)
+        print("Trimmed to", len(ep["state"]), "frames at", ep["fps"], "Hz")
+        return
     if args.command == "studio":
         from .studio import open_studio
 

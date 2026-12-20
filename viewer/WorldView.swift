@@ -97,6 +97,9 @@ struct WorldOptions: View {
                 Picker("Method", selection: $w.method) {
                     Text("Behavior cloning").tag("Imitation")
                     Text("RL · REINFORCE").tag("RL")
+                    #if NATIVE
+                    Text("RL · PPO").tag("PPO")
+                    #endif
                 }
             } else {
                 Text("Placement · reward search").font(.headline)
@@ -107,9 +110,13 @@ struct WorldOptions: View {
             }.onChange(of: w.worlds) { _, count in w.attempt { try w.preview(count) } }
             if w.task.kind != .joints {
                 Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
-            } else if w.method == "RL" {
+            } else if w.method == "RL" || w.method == "PPO" {
                 Stepper("\(w.rounds) training rounds", value: $w.rounds, in: 2...32)
-                Text("Learn a feedback gain from tracking error and a bonus for holding the target.")
+                Text(
+                    w.method == "PPO"
+                        ? "Train a multi-joint actor-critic policy with GAE and clipped PPO updates on Metal."
+                        : "Learn a feedback gain from tracking error and a bonus for holding the target."
+                )
             } else {
                 Text("Fit an MLX network to the live scripted batch and successful recorded episodes. Worlds vary the distance to the target.")
             }
@@ -118,8 +125,8 @@ struct WorldOptions: View {
             if w.task.objects != nil { TrainingFeedback(w: w) }
             #endif
             Divider()
-            Text("RGB imitation").font(.headline)
-            Text("Train from successful recordings. The policy reads a live frame and joint angles before every action.").font(.caption)
+            Text("RGB & action-chunked imitation").font(.headline)
+            Text("Train from successful recordings. RGB reads a live frame before each action; ACT predicts temporally ensembled action chunks.").font(.caption)
             #if NATIVE
             ObservationSummary(w:w)
             #else
@@ -138,6 +145,11 @@ struct WorldOptions: View {
                 }
                 #endif
             }.disabled(w.running || w.episodes == 0 || !w.canFitRGB)
+            #if NATIVE
+            Button("Train ACT policy") {
+                w.fitACT()
+            }.disabled(w.running || w.episodes == 0)
+            #endif
             if w.running { Text("Round \(w.round) · \(w.worlds) worlds") }
         } else {
             #if !NATIVE
@@ -149,12 +161,18 @@ struct WorldOptions: View {
                 Picker("Controller", selection: $w.selected) {
                     ForEach(w.policies, id: \.self) { Text($0).tag($0) }
                 }
-                if w.task.placement != nil && w.selected != "RGB" {
+                if w.task.placement != nil && w.selected != "RGB" && w.selected != "ACT" {
                     Toggle("Use a held-out layout", isOn: $w.varyEvaluation)
                     Text("Run from the saved start or a repeatable sample within the task ranges. The arm plans once at reset.")
                 } else {
                     Text("A fresh simulation of the saved start. Success is measured against the task.")
                 }
+                #if NATIVE
+                if w.selected == "RGB" || w.selected == "ACT" {
+                    Toggle("Shuffled-RGB control", isOn: $w.shuffledRGBControl)
+                    Text("Negative control: feeds deterministically permuted recorded frames instead of the live camera.").font(.caption).foregroundStyle(.secondary)
+                }
+                #endif
                 launch(w.selected == "Trajectory" ? "▶  Play trajectory" : "▶  Play policy")
             }
         }

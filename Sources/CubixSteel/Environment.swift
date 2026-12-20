@@ -48,6 +48,8 @@ final class SteelEnvironment {
     let driver: JointDriver
     let session: SimulationSession
     let limits: [ClosedRange<Float>]
+    let compiled: CompiledScene
+    let jointNames: [String]
 
     convenience init(scene: URL, joints: [String], worlds: Int) throws {
         guard (1...64).contains(worlds) else { throw RuntimeError.invalid("world count") }
@@ -60,9 +62,9 @@ final class SteelEnvironment {
          configure: (inout SimulationContent, CompiledScene) throws -> Void = { _, _ in }) throws {
         guard (1...64).contains(worlds) else { throw RuntimeError.invalid("world count") }
         var ranges = [ClosedRange<Float>]()
-        var compiled: CompiledScene?
+        var built: CompiledScene?
         var content = try SimulationContent.description(description, worlds: worlds) { model in
-            compiled = model
+            built = model
             let ids = try joints.map { name -> Int in
                 guard let id = model.dof(ofJoint: name),
                     let joint = description.joints.first(where: { $0.name == name }),
@@ -73,10 +75,12 @@ final class SteelEnvironment {
             }
             return try JointDriver(ids, model)
         }
-        guard let compiled, let active = content.controller as? JointDriver else { throw RuntimeError.invalid("controller") }
-        try configure(&content, compiled)
+        guard let built, let active = content.controller as? JointDriver else { throw RuntimeError.invalid("controller") }
+        try configure(&content, built)
         driver = active
         limits = ranges
+        compiled = built
+        jointNames = joints
         session = try SimulationSession(content: content, backend: .metal)
     }
 
@@ -100,5 +104,66 @@ final class SteelEnvironment {
         driver.targets = actions
         try session.step()
         return driver.observe(session)
+    }
+
+    /// Read description-frame body poses `[worlds][bodies][7]` (`x, y, z, qw, qx, qy, qz`).
+    func bodyPoses(named names: [String]) throws -> [[[Float]]] {
+        guard !names.isEmpty else { throw RuntimeError.invalid("body names") }
+        let bodies = try names.map { name -> Int in
+            guard let id = compiled.body(named: name) else {
+                throw RuntimeError.invalid("unknown body " + name)
+            }
+            return id
+        }
+        let poses = session.bodyPoses()
+        let worlds = session.worlds
+        guard worlds > 0, poses.count.isMultiple(of: worlds) else {
+            throw RuntimeError.invalid("body pose stride")
+        }
+        let stride = poses.count / worlds
+        return (0..<worlds).map { world in
+            bodies.map { body in
+                let idx = world * stride + body
+                let pose = compiled.descriptionFramePose(poses[idx], steelBody: idx)
+                let q = pose.rotation.vector
+                return [pose.position.x, pose.position.y, pose.position.z, q.w, q.x, q.y, q.z]
+            }
+        }
+    }
+}
+
+/// Lifecycle-aware vectorized stepper over `SteelEnvironment`.
+/// Steel Metal currently resets all worlds together; this wrapper tracks independent
+/// per-world termination/truncation via `WorldLifecycle` and only resets the underlying
+/// session when every world in the batch has finished (or when explicitly requested).
+final class VectorRollout {
+    let environment: SteelEnvironment
+    private(set) var lifecycle: WorldLifecycle
+    let supportsPartialReset = false
+
+    init(environment: SteelEnvironment, maxSteps: Int) throws {
+        self.environment = environment
+        self.lifecycle = try WorldLifecycle(worlds: environment.session.worlds, maxSteps: maxSteps)
+    }
+
+    func reset(clearStats: Bool = false) throws -> Batch {
+        lifecycle.resetAll(clearStats: clearStats)
+        return try environment.reset()
+    }
+
+    func step(
+        actions: Batch,
+        rewards: [Float],
+        terminated: [Bool],
+        successes: [Bool]
+    ) throws -> (observations: Batch, outcome: WorldStepOutcome, sessionReset: Bool) {
+        var obs = try environment.step(actions)
+        let outcome = try lifecycle.record(rewards: rewards, terminated: terminated, successes: successes)
+        let allDone = outcome.resetMask.allSatisfy { $0 }
+        if allDone {
+            try lifecycle.applyReset(mask: outcome.resetMask)
+            obs = try environment.reset()
+        }
+        return (obs, outcome, allDone)
     }
 }

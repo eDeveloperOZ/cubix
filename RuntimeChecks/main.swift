@@ -19,6 +19,142 @@ if CommandLine.arguments.dropFirst().first == "--pixels" {
     exit(0)
 }
 
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--golden" {
+    struct Golden: Decodable {
+        struct ResetCase: Decodable {
+            let seed, round: UInt32
+            let values: [Double]
+        }
+        struct ChunkCase: Decodable {
+            let joints, chunk_size: Int
+            let decay: Double
+            let chunks: [[[Float]]]
+            let expected: [[Float]]
+        }
+        struct RelativeCase: Decodable {
+            struct Tol: Decodable {
+                let mm: Double
+                let degrees: Double?
+                let require_contact: Bool
+            }
+            let tolerances: [Tol]
+            let hold: Int
+            let frames: [[[Float]]]
+            let expected_success: [Bool]
+            let expected_reward: [Float]
+        }
+        struct StageCase: Decodable {
+            struct Spec: Decodable {
+                let name: String
+                let target_index, min_hold: Int
+                let hold_until_end: Bool
+                let mm: Double
+                let degrees: Double?
+                let require_contact: Bool
+            }
+            let stages: [Spec]
+            let hold: Int
+            let frames: [[[Float]]]
+            let expected_success: [Bool]
+            let expected_reward: [Float]
+            let expected_completed: [Int]
+        }
+        struct LifecycleCase: Decodable {
+            struct Step: Decodable {
+                let rewards: [Float]
+                let terminated: [Bool]
+                let successes: [Bool]
+                let expected_truncated: [Bool]
+                let expected_reset_mask: [Bool]
+            }
+            let worlds, max_steps: Int
+            let steps: [Step]
+            let expected_total_completed, expected_total_successes: Int
+        }
+        struct SplitCase: Decodable {
+            let total: Int
+            let seed: UInt32
+            let validation_ratio, held_out_ratio: Double
+            let train, validation, held_out: [Int]
+        }
+        let reset_streams: [ResetCase]
+        let action_chunking: ChunkCase
+        let relative_poses: RelativeCase
+        let multi_stage: StageCase
+        let lifecycle: LifecycleCase
+        let split_manifest: SplitCase
+    }
+
+    let url = URL(fileURLWithPath: CommandLine.arguments[2])
+    let fixture = try JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
+
+    for item in fixture.reset_streams {
+        var rng = ResetStream(seed: item.seed, round: item.round)
+        let got = (0..<item.values.count).map { _ in rng.uniform() }
+        precondition(got == item.values, "ResetStream parity mismatch")
+    }
+
+    var chunker = try ActionChunkBuffer(
+        joints: fixture.action_chunking.joints,
+        chunkSize: fixture.action_chunking.chunk_size,
+        ensembleDecay: fixture.action_chunking.decay)
+    for (i, chunk) in fixture.action_chunking.chunks.enumerated() {
+        let actual = try chunker.step(with: chunk)
+        let expected = fixture.action_chunking.expected[i]
+        precondition(actual.count == expected.count, "ActionChunkBuffer width mismatch")
+        for j in actual.indices {
+            precondition(abs(actual[j] - expected[j]) < 1e-5, "ActionChunkBuffer parity mismatch at step \(i)")
+        }
+    }
+
+    let relTols = try fixture.relative_poses.tolerances.map {
+        try RelativePoseTolerance(mm: $0.mm, degrees: $0.degrees, requireContact: $0.require_contact)
+    }
+    let relScores = try ManipulationObjective.scoreRelative(
+        fixture.relative_poses.frames, tolerances: relTols, hold: fixture.relative_poses.hold)
+    precondition(relScores.map(\.success) == fixture.relative_poses.expected_success, "Relative success mismatch")
+    for (a, b) in zip(relScores.map(\.reward), fixture.relative_poses.expected_reward) {
+        precondition(abs(a - b) < 1e-4, "Relative reward mismatch: \(a) vs \(b)")
+    }
+
+    let stageGoals = try fixture.multi_stage.stages.map {
+        try StageGoal(
+            name: $0.name, targetIndex: $0.target_index,
+            tolerance: RelativePoseTolerance(mm: $0.mm, degrees: $0.degrees, requireContact: $0.require_contact),
+            minHold: $0.min_hold, holdUntilEnd: $0.hold_until_end)
+    }
+    let stageScores = try ManipulationObjective.scoreStages(
+        fixture.multi_stage.frames, stages: stageGoals, hold: fixture.multi_stage.hold)
+    precondition(stageScores.map(\.success) == fixture.multi_stage.expected_success, "Stage success mismatch")
+    precondition(
+        stageScores.map(\.stagesCompleted) == fixture.multi_stage.expected_completed, "Stage completed mismatch")
+    for (a, b) in zip(stageScores.map(\.reward), fixture.multi_stage.expected_reward) {
+        precondition(abs(a - b) < 1e-4, "Stage reward mismatch: \(a) vs \(b)")
+    }
+
+    var life = try WorldLifecycle(worlds: fixture.lifecycle.worlds, maxSteps: fixture.lifecycle.max_steps)
+    for step in fixture.lifecycle.steps {
+        let outcome = try life.record(
+            rewards: step.rewards, terminated: step.terminated, successes: step.successes)
+        precondition(outcome.truncated == step.expected_truncated, "Lifecycle truncated mismatch")
+        precondition(outcome.resetMask == step.expected_reset_mask, "Lifecycle resetMask mismatch")
+        try life.applyReset(mask: outcome.resetMask)
+    }
+    precondition(life.totalCompleted == fixture.lifecycle.expected_total_completed, "Lifecycle totalCompleted mismatch")
+    precondition(life.totalSuccesses == fixture.lifecycle.expected_total_successes, "Lifecycle totalSuccesses mismatch")
+
+    let split = try SplitManifest(
+        total: fixture.split_manifest.total, seed: fixture.split_manifest.seed,
+        validationRatio: fixture.split_manifest.validation_ratio,
+        heldOutRatio: fixture.split_manifest.held_out_ratio)
+    precondition(split.train == fixture.split_manifest.train, "Split train mismatch")
+    precondition(split.validation == fixture.split_manifest.validation, "Split validation mismatch")
+    precondition(split.heldOut == fixture.split_manifest.held_out, "Split heldOut mismatch")
+
+    print("Golden parity verified across ResetStream, ActionChunkBuffer, Manipulation, Lifecycle and SplitManifest")
+    exit(0)
+}
+
 struct Hold: JointController {
     func commands(_ positions: Batch, goals: Batch) -> Batch { positions }
 }
@@ -52,6 +188,78 @@ for (joints, bytes, stride) in [([Float.nan], pixels, 2600), ([], pixels, 2600),
     } catch RuntimeError.invalid {}
 }
 print("Camera channel order, padding, top row and input checks passed")
+
+// DepthGrid, ObservationSchema and MultiCameraObservation
+var depthSensor = try DepthGrid(minMeters: 0.1, maxMeters: 1.1)
+var depthFrame = [Float](repeating: 0.6, count: 640 * 360)
+depthFrame[0] = Float.nan  // should clamp to maxMeters = 1.1
+let depthGrid = try depthSensor.observe(depth: depthFrame)
+precondition(depthGrid.count == 18 * 32 && abs(depthGrid[1] - 0.5) < 1e-5 && depthGrid[0] > 0.5)
+let schema = try ObservationSchema(channels: [
+    SensorChannel(id: "joints", kind: .joints, width: 2),
+    SensorChannel(id: "depth", kind: .depthGrid, width: 576),
+])
+let flatObs = try schema.assemble(["joints": [0.1, -0.2], "depth": depthGrid])
+precondition(try schema.slice(flatObs, channel: "joints") == [0.1, -0.2])
+let multiCam = try MultiCameraObservation(joints: [0.1, -0.2], cameras: ["wrist": image, "fixed": image], simulationTime: 0.5)
+precondition(multiCam.cameras.count == 2)
+print("DepthGrid, ObservationSchema and MultiCameraObservation passed")
+
+// Relative poses and multi-stage manipulation checks (including near misses)
+let flipTol = try RelativePoseTolerance(mm: 15, degrees: 10, requireContact: false)
+let stackTol = try RelativePoseTolerance(mm: 12, degrees: nil, requireContact: true)
+let okBowl: [Float] = [0, 0, 0.3, 4, 2, 0.05, 1]
+let farBowl: [Float] = [0, 0, 0.3, 4, 170, 0.2, 0]
+let okCubeContact: [Float] = [0, 0, 0.04, 3, 0, 0.02, 1]
+let okCubeNoContact: [Float] = [0, 0, 0.04, 3, 0, 0.02, 0]
+let farCube: [Float] = [0, 0, 0.1, 80, 0, 0.2, 0]
+let relFrames: [Batch] = [
+    [farBowl + farCube, farBowl + farCube],
+    [okBowl + farCube, okBowl + farCube],
+    [okBowl + okCubeContact, okBowl + okCubeNoContact],
+    [okBowl + okCubeContact, okBowl + okCubeNoContact],
+]
+let relObjective = Objective.relativePoses([flipTol, stackTol])
+let relRes = try relObjective.score(relFrames, hold: 2)
+precondition(relRes[0].success && !relRes[1].success && relRes[0].reward > relRes[1].reward)
+let stages = try [
+    StageGoal(name: "flip_bowl", targetIndex: 0, tolerance: flipTol, minHold: 1, holdUntilEnd: true),
+    StageGoal(name: "stack_cube", targetIndex: 1, tolerance: stackTol, minHold: 2, holdUntilEnd: true),
+]
+let stageRes = try ManipulationObjective.scoreStages(relFrames, stages: stages, hold: 2)
+precondition(stageRes[0].success && stageRes[0].stagesCompleted == 2)
+precondition(!stageRes[1].success && stageRes[1].contactViolations > 0)
+print("Relative-pose, contact predicate and multi-stage manipulation checks passed")
+
+// ActionChunkBuffer temporal ensembling
+var buffer = try ActionChunkBuffer(joints: 2, chunkSize: 3, ensembleDecay: 0.5, bounds: [-1...1, -1...1])
+let a0 = try buffer.step(with: [[0.2, 0.0], [0.4, 0.2], [0.6, 0.4]])
+precondition(abs(a0[0] - 0.2) < 1e-6 && abs(a0[1]) < 1e-6)
+let a1 = try buffer.step(with: [[0.5, 0.3], [0.7, 0.5], [0.9, 0.7]])
+precondition(a1[0] > 0.4 && a1[0] < 0.5)
+buffer.reset()
+precondition(buffer.currentStep == 0)
+print("ActionChunkBuffer temporal ensembling passed")
+
+// WorldLifecycle per-world resets
+var lifecycle = try WorldLifecycle(worlds: 2, maxSteps: 2)
+let step1 = try lifecycle.record(rewards: [1.0, 0.5], terminated: [true, false], successes: [true, false])
+precondition(step1.resetMask == [true, false] && step1.truncated == [false, false] && lifecycle.totalSuccesses == 1)
+try lifecycle.applyReset(mask: step1.resetMask)
+let step2 = try lifecycle.record(rewards: [0.2, 0.5], terminated: [false, false], successes: [false, false])
+precondition(step2.resetMask == [false, true] && step2.truncated == [false, true] && lifecycle.steps == [1, 2])
+print("WorldLifecycle per-world termination and truncation passed")
+
+// SplitManifest and EvaluationReport
+let split = try SplitManifest(total: 10, seed: 42, validationRatio: 0.2, heldOutRatio: 0.2)
+try split.validate()
+let report = try EvaluationReport(experimentID: "exp-check", conditions: [
+    ConditionMetrics(name: "original", scores: [Score(success: true, reward: 1.0), Score(success: true, reward: 0.8)]),
+    ConditionMetrics(name: "shuffled_rgb", scores: [Score(success: false, reward: -0.2), Score(success: false, reward: -0.4)]),
+])
+precondition(report.summaryMarkdown().contains("2/2") && report.summaryMarkdown().contains("0/2"))
+print("SplitManifest and EvaluationReport passed")
+
 var reset = ResetStream(seed: 42, round: 1)
 let actual = (0..<4).map { _ in reset.uniform() }
 let expected = [0.7935026873922878, 0.24595865734140498, 0.40442633394152905, 0.6327551812452089]

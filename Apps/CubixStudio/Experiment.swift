@@ -14,12 +14,15 @@ final class NativeExperiment {
     private var policy: LearnedPolicy?
     private var goals = Batch()
     private var rl = FeedbackSearch()
+    private var ppo = PPOTrainer()
     private var search = TrajectorySearch()
     private var placement = PlacementSearch()
+    private var shuffledControl: ShuffledFrameControl?
     private var bias = Batch()
     private var positions = Batch()
     var kind = "", method = ""
     var manual = false
+    var useShuffledRGB = false
     var round = 1
     var recording: Recording?
     var sensor = RGBGrid()
@@ -57,8 +60,8 @@ final class NativeExperiment {
 
     func summary(_ message: String, success: Int? = nil) throws -> WorldReply {
         let methods =
-            task.objects != nil ? ["Trajectory"] : task.placement != nil ? ["Placement"] : ["Imitation", "RL"]
-        let available = (methods + ["RGB"]).filter { FileManager.default.fileExists(atPath: file($0).path) }
+            task.objects != nil ? ["Trajectory"] : task.placement != nil ? ["Placement"] : ["Imitation", "RL", "PPO"]
+        let available = (methods + ["RGB", "ACT"]).filter { FileManager.default.fileExists(atPath: file($0).path) }
         return WorldReply(
             message: message, task: task, policies: available, episodes: try demos().count, success: success)
     }
@@ -89,6 +92,7 @@ final class NativeExperiment {
         self.manual = manual
         method = requested
         policy = nil
+        shuffledControl = nil
         images.removeAll(keepingCapacity: true)
         image = []
         recording = nil
@@ -96,9 +100,16 @@ final class NativeExperiment {
         let training = kind == "Train"
         let evaluation = kind == "Evaluate"
         guard count > 0, !training || (2...16).contains(count) else { throw RuntimeError.invalid("world count") }
-        if evaluation && requested == "RGB" {
-            policy = try load("RGB")
-            return WorldReply(message: "Live MLX Swift policy", camera: policy?.camera)
+        if evaluation && (requested == "RGB" || requested == "ACT") {
+            let loaded = try load(requested)
+            loaded.reset()
+            policy = loaded
+            if useShuffledRGB, let cam = loaded.camera {
+                let recorded = try examples(camera: cam, includeHeldOut: true).flatMap(\.images)
+                shuffledControl = try ShuffledFrameControl(frames: recorded, seed: UInt32(task.placement?.seed ?? 42))
+            }
+            let suffix = shuffledControl != nil ? " · Shuffled-RGB control" : ""
+            return WorldReply(message: "Live MLX Swift \(requested) policy" + suffix, camera: loaded.camera)
         }
         if let p = task.placement {
             method = "Placement"
@@ -130,9 +141,13 @@ final class NativeExperiment {
             }
             guard manual else { throw RuntimeError.invalid("manual demonstration required") }
         } else if evaluation {
-            policy = try load(requested)
+            let loaded = try load(requested)
+            loaded.reset()
+            policy = loaded
         } else if training && requested == "RL" {
             rl.start(count, round: round)
+        } else if training && requested == "PPO" {
+            try ppo.start(joints: target.count, round: round)
         } else if training {
             for i in goals.indices {
                 let fraction = Float(1 - 0.45 * Double(i) / Double(count - 1))
@@ -142,12 +157,15 @@ final class NativeExperiment {
         return WorldReply(message: kind + " · MLX Swift")
     }
 
-    func act(_ q: Batch) throws -> Batch {
+    func act(_ q: Batch, step: Int = 0) throws -> Batch {
         var output: Batch
         if let policy {
-            output = [try policy.action(q[0], goal: target, image: image)]
+            let liveFrame = shuffledControl?.frame(at: step) ?? image
+            output = [try policy.action(q[0], goal: target, image: liveFrame)]
         } else if kind == "Train" && method == "RL" {
             output = rl.action(q, goals: goals)
+        } else if kind == "Train" && method == "PPO" {
+            output = try ppo.act(q, goals: goals)
         } else {
             output = try Feedback(gain: 0.35, limit: 0.05).commands(q, goals: goals)
         }
@@ -161,9 +179,11 @@ final class NativeExperiment {
         return output
     }
 
-    private func examples(camera: String?) throws -> [Demonstration] {
+    private func examples(camera: String?, includeHeldOut: Bool = false) throws -> [Demonstration] {
         var result = [Demonstration]()
         for base in try demos() {
+            let split = EpisodeCuration.split(for: base)
+            if split == .excluded || (!includeHeldOut && split == .heldOut) { continue }
             var source = base.appendingPathExtension("safetensors")
             if !FileManager.default.fileExists(atPath: source.path) {
                 guard let adapter = Adapter() else {
@@ -228,6 +248,26 @@ final class NativeExperiment {
         return try summary("\(method) · \(data.states.count) samples · MSE \(loss)")
     }
 
+    func fitACT(camera: String?, chunkSize: Int = 8, progress: (Int) throws -> Void) throws -> WorldReply {
+        method = "ACT"
+        let episodes = try examples(camera: camera)
+        guard !episodes.isEmpty else {
+            throw RuntimeError.invalid(
+                camera == nil
+                    ? "Record a successful demonstration before training ACT"
+                    : "Record a successful RGB episode with this camera before training ACT")
+        }
+        var info = metadata
+        if let camera {
+            info["camera"] = camera
+            info["input"] = "640x360 BGRA top-first, RGB 20x20 block means /255, HWC, normalized q"
+        }
+        let loss = try ACTTrainer.train(
+            episodes, to: destination("ACT"), metadata: info, chunkSize: chunkSize, progress: progress)
+        let frames = episodes.reduce(0) { $0 + $1.states.count }
+        return try summary("ACT · \(episodes.count) demos (\(frames) frames) · MSE \(loss)")
+    }
+
     func finish(
         states: [Batch], actions: [Batch], samples: [Batch], last: Bool, camera: String,
         progress: (Int) throws -> Void
@@ -242,13 +282,24 @@ final class NativeExperiment {
             "action": MLXArray(actions.flatMap { $0 }).reshaped(t, n, width),
         ]
         if let items = task.objects {
-            objective = .poses(
-                items.map { PoseTolerance(mm: $0.millimeters, degrees: $0.matchRotation ? $0.degrees : nil) })
-            arrays["samples"] = MLXArray(samples.flatMap { $0 }).reshaped(t + 1, n, items.count, 6)
+            if items.usesRelativeChannels {
+                let tols = try items.map {
+                    try RelativePoseTolerance(
+                        mm: Double($0.millimeters),
+                        degrees: $0.matchRotation ? Double($0.degrees) : nil,
+                        requireContact: $0.requireContact == true)
+                }
+                objective = .relativePoses(tols)
+                arrays["samples"] = MLXArray(samples.flatMap { $0 }).reshaped(t + 1, n, items.count, 7)
+            } else {
+                objective = .poses(
+                    items.map { PoseTolerance(mm: $0.millimeters, degrees: $0.matchRotation ? $0.degrees : nil) })
+                arrays["samples"] = MLXArray(samples.flatMap { $0 }).reshaped(t + 1, n, items.count, 6)
+            }
         } else if task.placement != nil {
             objective = .placement
             arrays["samples"] = MLXArray(samples.flatMap { $0 }).reshaped(t + 1, n, 9)
-            if method != "RGB", let planner {
+            if method != "RGB" && method != "ACT", let planner {
                 for i in positions.indices {
                     for (j, k) in [0, 1, 3, 4].enumerated() {
                         let measured = Double(samples[0][i][k]) * 1000 - planner.arm.xy[j % 2]
@@ -297,6 +348,16 @@ final class NativeExperiment {
                 switch method {
                 case "Trajectory": update["commands"] = search.update(rewards)
                 case "RL": update["gain"] = rl.update(rewards)
+                case "PPO":
+                    let stepRewards: [[Float]] = (0..<t).map { stepIdx in
+                        (0..<n).map { w in
+                            var err: Float = 0
+                            for j in 0..<width { err += abs(states[stepIdx + 1][w][j] - goals[w][j]) }
+                            let bonus: Float = (stepIdx == t - 1 && scores[w].success) ? 1.0 : 0.0
+                            return -err / Float(width) + bonus
+                        }
+                    }
+                    update = try ppo.update(stepRewards: stepRewards)
                 case "Placement":
                     name = "placement-round-\(round)"
                     let value = placement.update(rewards, tail: samples.suffix(task.hold))

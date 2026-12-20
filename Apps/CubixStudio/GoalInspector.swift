@@ -178,11 +178,14 @@ struct GoalInspector: View {
                         Image(systemName: "minus.circle")
                     }.help("Remove target")
                 }.controlSize(.small).disabled(w.unappliedProp)
-                Text("\(target.millimeters) mm · " + (target.matchRotation ? "\(target.degrees)°" : "any rotation"))
+                let refName = target.relativeTo.flatMap { id in w.scene.entity(id)?.name }
+                let contactText = target.requireContact == true ? " · contact" : ""
+                let frameText = refName.map { " · rel " + $0 } ?? ""
+                Text("\(target.millimeters) mm · " + (target.matchRotation ? "\(target.degrees)°" : "any rotation") + frameText + contactText)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text(
-                "Objects must reach their final poses in order and hold them together. Ties count. This measures poses, not grasps."
+                "Objects must reach their final poses in order and hold them together. Ties count. Optional relative frames track moving supports."
             ).font(.caption).foregroundStyle(.secondary)
             Stepper("Duration  \(w.task.horizon) frames", value: $w.task.horizon, in: 30...600, step: 30)
             Stepper("Hold  \(w.task.hold) frames", value: $w.task.hold, in: 1...min(30, w.task.horizon))
@@ -203,6 +206,22 @@ private struct GoalTolerance: View {
             })
     }
     var body: some View {
+        let references = w.scene.entities.filter { $0.id != target.id && $0.model.bodies.count == 1 }
+        Picker("Reference", selection: binding(\.relativeTo)) {
+            Text("World").tag(Optional<UUID>.none)
+            ForEach(references, id: \.id) { entity in
+                Text(entity.name).tag(Optional(entity.id))
+            }
+        }
+        Toggle(
+            "Require contact",
+            isOn: Binding(
+                get: { target.requireContact == true },
+                set: { enabled in
+                    guard let i = w.task.objects?.firstIndex(where: { $0.id == target.id }) else { return }
+                    w.task.objects?[i].requireContact = enabled ? true : nil
+                })
+        )
         Stepper("Position ±\(target.millimeters) mm", value: binding(\.millimeters), in: 1...200)
         Toggle("Match orientation", isOn: binding(\.matchRotation))
         if target.matchRotation { Stepper("Angle ±\(target.degrees)°", value: binding(\.degrees), in: 1...180) }

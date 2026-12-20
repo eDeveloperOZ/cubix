@@ -69,7 +69,7 @@ extension Workspace {
     }
 }
 
-enum StartLayout { case original, current }
+enum StartLayout { case original, current, shuffledControl }
 
 struct EvaluationResult {
     let success: Bool

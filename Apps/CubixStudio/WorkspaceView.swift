@@ -661,18 +661,27 @@ struct WorkspaceView: View {
                                     Text("The planner uses the start positions to compute a new path with the saved release correction.").foregroundStyle(Color.detail)
                                 } else if record.method == "RGB" {
                                     Text("This policy responds to live camera images and joint angles.").foregroundStyle(Color.detail)
+                                } else if record.method == "ACT" {
+                                    Text("Action-chunked policy with temporal ensembling over live observations.").foregroundStyle(Color.detail)
+                                } else if record.method == "PPO" {
+                                    Text("Multi-joint actor-critic policy trained with PPO on Metal.").foregroundStyle(Color.detail)
                                 }
-                                if !desk.comparison.isEmpty && desk.index.active?.uuidString != record.scene.lastPathComponent {
+                                if !desk.comparison.isEmpty && (desk.index.active?.uuidString != record.scene.lastPathComponent || desk.comparison[.shuffledControl] != nil) {
                                     VStack(alignment: .leading, spacing: 6) {
                                         Text("Last fixed runs · reward").font(.caption).foregroundStyle(Color.detail)
                                         LabeledContent("Original", value: desk.comparison[.original]?.summary ?? "—")
-                                        LabeledContent("Current", value: desk.comparison[.current]?.summary ?? "—")
+                                        if desk.index.active?.uuidString != record.scene.lastPathComponent {
+                                            LabeledContent("Current", value: desk.comparison[.current]?.summary ?? "—")
+                                        }
+                                        if let shuffled = desk.comparison[.shuffledControl] {
+                                            LabeledContent("Shuffled RGB", value: shuffled.summary)
+                                        }
                                     }.monospacedDigit()
                                 }
                                 if desk.testingCurrentLayout {
                                     Text("Using object poses from v\(desk.index.versions.count) with the original task, robot and sensors.")
                                     if w.task.objects != nil {
-                                        Text("Scene goals stay at their original world coordinates.").foregroundStyle(Color.detail)
+                                        Text("Scene goals stay at their original world coordinates unless marked relative.").foregroundStyle(Color.detail)
                                     }
                                 } else {
                                     Button("Create working copy…") { desk.save(asCopy: true) }.disabled(blocked)
@@ -684,6 +693,9 @@ struct WorkspaceView: View {
                                 Divider()
                             }
                             if desk.testingCurrentLayout {
+                                if w.selected == "RGB" || w.selected == "ACT" {
+                                    Toggle("Shuffled-RGB control", isOn: $w.shuffledRGBControl)
+                                }
                                 PlaybackButton(w.selected == "Trajectory" ? "Play trajectory" : "Play policy") {
                                     w.attempt { try w.run("Evaluate") }
                                 }.disabled(blocked)

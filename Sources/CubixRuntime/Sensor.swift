@@ -60,3 +60,130 @@ public struct CameraObservation {
         rgb = bytes
     }
 }
+
+/// Typed observation channel identifier used to bind sensors, tasks and models.
+public enum SensorKind: String, Codable, Equatable {
+    case rgbGrid = "rgb_grid"
+    case depthGrid = "depth_grid"
+    case joints = "joints"
+    case jointVelocities = "joint_velocities"
+    case objectPoses = "object_poses"
+    case contacts = "contacts"
+}
+
+/// Versioned observation channel contract for multi-sensor policies.
+public struct SensorChannel: Codable, Equatable {
+    public let id: String
+    public let kind: SensorKind
+    public let width: Int
+    public let version: Int
+
+    public init(id: String, kind: SensorKind, width: Int, version: Int = 1) throws {
+        guard !id.isEmpty, width > 0, version >= 1 else {
+            throw RuntimeError.invalid("sensor channel")
+        }
+        self.id = id
+        self.kind = kind
+        self.width = width
+        self.version = version
+    }
+}
+
+/// Ordered schema assembling and slicing heterogeneous pre-step sensor channels.
+public struct ObservationSchema: Codable, Equatable {
+    public let version: Int
+    public let channels: [SensorChannel]
+    public var totalWidth: Int { channels.reduce(0) { $0 + $1.width } }
+
+    public init(channels: [SensorChannel], version: Int = 1) throws {
+        guard version >= 1, !channels.isEmpty,
+            Set(channels.map(\.id)).count == channels.count
+        else { throw RuntimeError.invalid("observation schema") }
+        self.version = version
+        self.channels = channels
+    }
+
+    public func assemble(_ values: [String: [Float]]) throws -> [Float] {
+        var result = [Float]()
+        result.reserveCapacity(totalWidth)
+        for channel in channels {
+            guard let slice = values[channel.id], slice.count == channel.width,
+                slice.allSatisfy(\.isFinite)
+            else { throw RuntimeError.invalid("missing or invalid channel " + channel.id) }
+            result += slice
+        }
+        return result
+    }
+
+    public func slice(_ flat: [Float], channel id: String) throws -> [Float] {
+        guard flat.count == totalWidth, flat.allSatisfy(\.isFinite) else {
+            throw RuntimeError.invalid("observation vector size")
+        }
+        var offset = 0
+        for channel in channels {
+            if channel.id == id { return Array(flat[offset..<(offset + channel.width)]) }
+            offset += channel.width
+        }
+        throw RuntimeError.invalid("unknown channel " + id)
+    }
+}
+
+/// Deterministic 20x20 mean-pooled depth sensor (640x360 Float32 meters -> 18x32 normalized [0, 1]).
+public struct DepthGrid {
+    public let minMeters: Float
+    public let maxMeters: Float
+    private var features = [Float](repeating: 0, count: 18 * 32)
+
+    public init(minMeters: Float = 0.05, maxMeters: Float = 2.0) throws {
+        guard minMeters.isFinite, maxMeters.isFinite, minMeters >= 0, maxMeters > minMeters else {
+            throw RuntimeError.invalid("depth range")
+        }
+        self.minMeters = minMeters
+        self.maxMeters = maxMeters
+    }
+
+    public mutating func observe(depth: [Float], stride: Int = 640) throws -> [Float] {
+        guard stride >= 640, depth.count / stride == 360, depth.count % stride == 0 else {
+            throw RuntimeError.invalid("640x360 depth frame")
+        }
+        let span = maxMeters - minMeters
+        for row in 0..<18 {
+            for column in 0..<32 {
+                var sum: Float = 0
+                for y in 0..<20 {
+                    let base = (row * 20 + y) * stride + column * 20
+                    for x in 0..<20 {
+                        let raw = depth[base + x]
+                        let clamped: Float
+                        if raw.isFinite && raw > 0 {
+                            clamped = min(maxMeters, max(minMeters, raw))
+                        } else {
+                            clamped = maxMeters
+                        }
+                        sum += clamped
+                    }
+                }
+                features[row * 32 + column] = (sum / 400 - minMeters) / span
+            }
+        }
+        return features
+    }
+}
+
+/// Synchronized pre-action observation carrying multiple named camera feature streams.
+public struct MultiCameraObservation: Equatable {
+    public let joints: [Float]
+    public let cameras: [String: [Float]]
+    public let simulationTime: Double
+
+    public init(joints: [Float], cameras: [String: [Float]], simulationTime: Double = 0) throws {
+        guard !joints.isEmpty, joints.allSatisfy(\.isFinite), !cameras.isEmpty,
+            simulationTime.isFinite, simulationTime >= 0,
+            cameras.allSatisfy({ !$0.key.isEmpty && !$0.value.isEmpty && $0.value.allSatisfy(\.isFinite) })
+        else { throw RuntimeError.invalid("multi-camera observation") }
+        self.joints = joints
+        self.cameras = cameras
+        self.simulationTime = simulationTime
+    }
+}
+

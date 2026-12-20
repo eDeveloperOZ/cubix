@@ -97,6 +97,7 @@ struct Project {
             guard !goals.isEmpty, task.placement == nil, Set(goals.map(\.id)).count == goals.count,
                 goals.allSatisfy({
                     (1...200).contains($0.millimeters) && (1...180).contains($0.degrees) && $0.position.z >= 0
+                        && $0.relativeTo != $0.id
                 })
             else { throw RuntimeError.invalid("Add distinct movable targets with valid tolerances") }
         }

@@ -61,8 +61,115 @@ func run() throws {
         }
         return
     }
+    if args.count >= 5, args[1] == "train-ppo", let count = Int(args[4]) {
+        let rounds = args.count >= 6 ? (Int(args[5]) ?? 6) : 6
+        let file = URL(fileURLWithPath: args[3])
+        guard !FileManager.default.fileExists(atPath: file.path) else {
+            throw RuntimeError.invalid("choose a new output")
+        }
+        guard let executable = Bundle.main.executableURL else { throw RuntimeError.invalid("CLI path") }
+        let specURL = executable.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("so101.json")
+        let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: specURL))
+        let env = try SteelEnvironment(scene: URL(fileURLWithPath: args[2]), joints: spec.joints, worlds: count)
+        let goals: Batch = (0..<count).map { i in
+            let fraction = Float(i + 1) / Float(count + 1)
+            return spec.low.indices.map { j in spec.low[j] + fraction * (spec.high[j] - spec.low[j]) }
+        }
+        let trainer = PPOTrainer()
+        var weights = Weights()
+        var lastPassed = 0
+        for round in 1...rounds {
+            try trainer.start(joints: spec.joints.count, round: round, scale: spec.max_delta_rad)
+            var q = try env.reset()
+            var states = [q]
+            var stepRewards = [[Float]]()
+            for t in 0..<spec.horizon {
+                let raw = try trainer.act(q, goals: goals)
+                let bounded = raw.map { row in
+                    row.indices.map { j in min(env.limits[j].upperBound, max(env.limits[j].lowerBound, row[j])) }
+                }
+                q = try env.step(bounded)
+                states.append(q)
+                stepRewards.append((0..<count).map { w in
+                    var err: Float = 0
+                    for j in spec.joints.indices { err += abs(q[w][j] - goals[w][j]) }
+                    return -err / Float(spec.joints.count) + (t == spec.horizon - 1 && err / Float(spec.joints.count) <= spec.tolerance_rad ? 1 : 0)
+                })
+            }
+            let scores = try Objective.joints(goals: goals, tolerance: spec.tolerance_rad).score(states, hold: spec.hold_frames)
+            lastPassed = scores.filter(\.success).count
+            weights = try trainer.update(stepRewards: stepRewards)
+        }
+        try checkpoint(
+            weights, file,
+            ["architecture": "PPO-v1", "joints": spec.joints.joined(separator: ","), "rounds": String(rounds)])
+        print("PPO trained", lastPassed, "of", count, "held after", rounds, "rounds")
+        return
+    }
+    if args.count >= 4, args[1] == "train-act" {
+        let demosDir = URL(fileURLWithPath: args[2])
+        let output = URL(fileURLWithPath: args[3])
+        let chunkSize = args.count >= 5 ? (Int(args[4]) ?? 8) : 8
+        guard !FileManager.default.fileExists(atPath: output.path) else {
+            throw RuntimeError.invalid("choose a new output")
+        }
+        let files = try FileManager.default.contentsOfDirectory(at: demosDir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("demo-") && $0.pathExtension == "safetensors" }
+            .sorted { $0.path < $1.path }
+        var episodes = [Demonstration]()
+        var camera: String?
+        var jointsHeader = ""
+        for file in files {
+            let (w, meta) = try loadArraysAndMetadata(url: file)
+            guard w["success"]?.asArray(Float.self) == [1], let q = w["q"], let a = w["action"], q.ndim == 3, a.ndim == 3 else {
+                continue
+            }
+            let width = q.shape[2]
+            if jointsHeader.isEmpty { jointsHeader = meta["joints"] ?? "" }
+            if camera == nil { camera = meta["camera"] }
+            let images = w["rgb"]?.rows(width: 1728) ?? []
+            episodes.append(
+                Demonstration(
+                    states: Array(q.rows(width: width).dropLast()), actions: a.rows(width: width),
+                    goals: [], images: images))
+        }
+        guard !episodes.isEmpty else { throw RuntimeError.invalid("no successful demo-*.safetensors found") }
+        var meta = ["joints": jointsHeader]
+        if let camera, episodes.allSatisfy({ $0.images.count == $0.states.count }) { meta["camera"] = camera }
+        let mse = try ACTTrainer.train(episodes, to: output, metadata: meta, chunkSize: chunkSize) { _ in }
+        print("ACT trained on", episodes.count, "episodes · chunk", chunkSize, "· MSE", mse)
+        return
+    }
+    if args.count == 6, args[1] == "evaluate-policy", let count = Int(args[5]) {
+        let sceneURL = URL(fileURLWithPath: args[2])
+        let ckpt = URL(fileURLWithPath: args[3])
+        let method = args[4]
+        guard let executable = Bundle.main.executableURL else { throw RuntimeError.invalid("CLI path") }
+        let specURL = executable.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("so101.json")
+        let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: specURL))
+        let env = try SteelEnvironment(scene: sceneURL, joints: spec.joints, worlds: count)
+        let policy = try LearnedPolicy(ckpt, kind: method, joints: spec.joints.count, horizon: spec.horizon)
+        policy.reset()
+        let goals: Batch = (0..<count).map { i in
+            let fraction = Float(i + 1) / Float(count + 1)
+            return spec.low.indices.map { j in spec.low[j] + fraction * (spec.high[j] - spec.low[j]) }
+        }
+        var q = try env.reset()
+        var states = [q]
+        for _ in 0..<spec.horizon {
+            let actions = try q.indices.map { w -> [Float] in
+                let raw = try policy.action(q[w], goal: goals[w], scale: spec.max_delta_rad)
+                return raw.indices.map { j in min(env.limits[j].upperBound, max(env.limits[j].lowerBound, raw[j])) }
+            }
+            q = try env.step(actions)
+            states.append(q)
+        }
+        let scores = try Objective.joints(goals: goals, tolerance: spec.tolerance_rad).score(states, hold: spec.hold_frames)
+        print(method, scores.filter(\.success).count, "of", count, "held")
+        return
+    }
     guard args.count == 5, ["train", "evaluate"].contains(args[1]), let count = Int(args[4]) else {
-        throw RuntimeError.invalid("train|evaluate SCENE NEW_CHECKPOINT.safetensors WORLDS")
+        throw RuntimeError.invalid("train|evaluate|train-ppo|train-act|evaluate-policy ...")
     }
     let file = URL(fileURLWithPath: args[3])
     guard let executable = Bundle.main.executableURL else { throw RuntimeError.invalid("CLI path") }

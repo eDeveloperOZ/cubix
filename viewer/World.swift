@@ -83,6 +83,7 @@ final class World: ObservableObject {
     @Published var inputCamera = "scene"
     @Published var goalSelection: UUID?
     @Published var unappliedProp = false
+    @Published var shuffledRGBControl = false
     private var job: Task<Void,Never>?
     private var interactive = false
     @Published var busy = false
@@ -215,6 +216,20 @@ final class World: ObservableObject {
         background { progress in try experiment.fit(camera:camera,progress:progress) } then: { reply in
             self.accept(reply)
             self.selected = "RGB"
+            self.stop()
+        }
+    }
+
+    func fitACT() {
+        guard let experiment, !running else { return }
+        do {
+            try StartGeometry.validate(editor.scene)
+            try StartGeometry.validate(scene)
+        } catch { issue = StartGeometry.message(error); return }
+        let camera = task.observation
+        background { progress in try experiment.fitACT(camera: camera, progress: progress) } then: { reply in
+            self.accept(reply)
+            self.selected = "ACT"
             self.stop()
         }
     }
@@ -422,8 +437,11 @@ final class World: ObservableObject {
         try StartGeometry.validate(editor.scene)
         try StartGeometry.validate(scene)
         interactive = timed
-        #endif
+        visualRun = kind == "Evaluate" && (selected == "RGB" || selected == "ACT")
+        experiment?.useShuffledRGB = kind == "Evaluate" && shuffledRGBControl && (selected == "RGB" || selected == "ACT")
+        #else
         visualRun = kind == "Evaluate" && selected == "RGB"
+        #endif
         operation = kind
         round = 0
         try startRound()
@@ -491,12 +509,18 @@ final class World: ObservableObject {
         }
         if let probe, let session { samples = [try probe.sample(session.bodyPoses())] }
         if visualRun {
-            guard let camera = reply.camera else { throw ViewerError.load("Missing camera") }
-            if let expected = task.observation, camera != expected {
-                throw ViewerError.load("The policy and task use different RGB sensors.")
+            if let camera = reply.camera {
+                if let expected = task.observation, camera != expected {
+                    throw ViewerError.load("The policy and task use different RGB sensors.")
+                }
+                feed = camera
+                if navigateWorkspace == nil { try selectCamera(camera) }
+            } else if selected == "RGB" {
+                throw ViewerError.load("Missing camera")
+            } else {
+                // Joints-only ACT policy requires no camera capture.
+                visualRun = false
             }
-            feed = camera
-            if navigateWorkspace == nil { try selectCamera(camera) }
         }
         if let plan = reply.plan {
             guard plan.count == task.horizon else { throw ViewerError.load("Invalid plan") }
@@ -585,7 +609,7 @@ final class World: ObservableObject {
         let targets: [[Float]]
         if visualRun {
             #if NATIVE
-            targets = try experiment.act(states[step])
+            targets = try experiment.act(states[step], step: step)
             #else
             guard let proposed = try request("rgbAct", ["q":states[step]]).targets else { throw ViewerError.load("Missing RGB action") }
             targets = proposed
@@ -596,7 +620,7 @@ final class World: ObservableObject {
             targets = trajectory[step]
         } else {
             #if NATIVE
-            targets = try experiment.act(states[step])
+            targets = try experiment.act(states[step], step: step)
             #else
             guard let proposed = try request("act", ["q":states[step]]).targets else { throw ViewerError.load("Policy returned no actions") }
             targets = proposed
@@ -620,7 +644,7 @@ final class World: ObservableObject {
         step += 1
         if step == task.horizon {
             if Timing.enabled { print(operation, n, visualRun, round); Timing.report() }
-            let more = operation == "Train" && (method == "RL" || task.kind != .joints) && round < rounds
+            let more = operation == "Train" && (method == "RL" || method == "PPO" || task.kind != .joints) && round < rounds
             #if NATIVE
             let states = self.states, actions = self.actions, samples = self.samples, camera = feed
             if interactive {

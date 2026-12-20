@@ -37,6 +37,18 @@ class Environment:
         lib.cubix_step.restype = c.c_int32
         lib.cubix_close.argtypes = [c.c_void_p]
         lib.cubix_close.restype = None
+        self._lib = lib
+        self.abi_version = 1
+        if hasattr(lib, "cubix_abi_version"):
+            lib.cubix_abi_version.argtypes = []
+            lib.cubix_abi_version.restype = c.c_int32
+            self.abi_version = int(lib.cubix_abi_version())
+        if hasattr(lib, "cubix_joint_limits"):
+            lib.cubix_joint_limits.argtypes = [c.c_void_p, c.c_void_p, c.c_void_p, c.c_int32]
+            lib.cubix_joint_limits.restype = c.c_int32
+        if hasattr(lib, "cubix_body_poses"):
+            lib.cubix_body_poses.argtypes = [c.c_void_p, c.c_char_p, c.c_void_p, c.c_int32]
+            lib.cubix_body_poses.restype = c.c_int32
         self.advance = lib.cubix_step
         self.handle = lib.cubix_create(
             os.fsencode(scene), "\n".join(self.task.joints).encode(), worlds
@@ -44,6 +56,35 @@ class Environment:
         if not self.handle:
             raise ValueError("Cannot load scene or resolve task joints")
         self._close = weakref.finalize(self, lib.cubix_close, self.handle)
+
+    def joint_limits(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return actuator `(low, high)` bounds in radians (ABI v2, falling back to task bounds)."""
+        with self.lock:
+            if not self._close.alive:
+                raise RuntimeError("Closed environment")
+            if self.abi_version >= 2 and hasattr(self._lib, "cubix_joint_limits"):
+                n = self.shape[1]
+                low = np.empty(n, dtype=np.float32)
+                high = np.empty(n, dtype=np.float32)
+                if self._lib.cubix_joint_limits(self.handle, low.ctypes.data, high.ctypes.data, n) == 0:
+                    return low, high
+            return np.asarray(self.task.low, dtype=np.float32), np.asarray(self.task.high, dtype=np.float32)
+
+    def body_poses(self, names: list[str] | tuple[str, ...]) -> np.ndarray:
+        """Read description-frame body poses `[worlds, bodies, 7]` (`xyz + wxyz`) via C ABI v2."""
+        if not names:
+            raise ValueError("Provide at least one body name")
+        with self.lock:
+            if not self._close.alive:
+                raise RuntimeError("Closed environment")
+            if self.abi_version < 2 or not hasattr(self._lib, "cubix_body_poses"):
+                raise RuntimeError("libCubixSteel ABI v2 required for body_poses; rebuild with scripts/build-runtime.sh")
+            out = np.empty((self.shape[0], len(names), 7), dtype=np.float32)
+            encoded = "\n".join(names).encode("utf-8")
+            status = self._lib.cubix_body_poses(self.handle, encoded, out.ctypes.data, out.size)
+            if status:
+                raise ValueError(f"Failed to read body poses (status {status})")
+            return out
 
     def _read(self, action=None):
         if not self._close.alive:

@@ -1,3 +1,4 @@
+import Collision
 import Foundation
 import Scene
 import Solver
@@ -10,6 +11,9 @@ struct ObjectGoal: Codable, Identifiable, Equatable {
     var millimeters = 12
     var degrees = 15
     var matchRotation = true
+    // Optional fields omitted when nil to preserve v1 scene/task SHA-256 identity.
+    var relativeTo: UUID? = nil
+    var requireContact: Bool? = nil
 
     init(_ item: SceneEntity) {
         id = item.id
@@ -22,6 +26,12 @@ struct ObjectGoal: Codable, Identifiable, Equatable {
         result.position = position
         result.rotationDegrees = rotation
         return result
+    }
+}
+
+extension Array where Element == ObjectGoal {
+    var usesRelativeChannels: Bool {
+        contains { $0.relativeTo != nil || $0.requireContact == true }
     }
 }
 
@@ -93,45 +103,134 @@ extension World {
 }
 
 // Resolve each link by instance, then compare the simulated body in world space
-// with its transformed start. This preserves the offset from a prop's editing pivot.
+// (or relative to a reference entity's live pose) with its transformed start.
 struct ObjectProbeBatch {
     struct Target {
         let body: Int
-        let expected: Transform
+        let expected: ScenePose
+        let referenceBody: Int?
+        let relativeExpected: ScenePose?
+        let requireContact: Bool
     }
     let compiled: CompiledScene
     let targets: [Target]
     let hand: Int?
+    let usesRelativeChannels: Bool
+    private let binding: RigidContactBinding?
+    private let producer: RigidContactCPUProducer?
+
+    private static func scenePose(_ t: Transform) -> ScenePose {
+        ScenePose(position: SIMD3<Double>(t.position), rotation: simd_quatd(vector: SIMD4<Double>(t.rotation.vector)))
+    }
 
     init(_ scene: EditorScene, _ goals: [ObjectGoal], _ compiled: CompiledScene, _ poses: [Transform]) throws {
         self.compiled = compiled
         hand = compiled.body(named: "gripper")
+        usesRelativeChannels = goals.usesRelativeChannels
+
+        func bodyIndex(for id: UUID) throws -> (SceneEntity, Int) {
+            guard let item = scene.entity(id), item.model.bodies.count == 1 else {
+                throw ViewerError.load("Missing goal or reference object")
+            }
+            let index = scene.entities.prefix { $0.id != id }.reduce(0) { $0 + $1.model.bodies.count }
+            return (item, compiled.steelBodyOfSceneBody[index])
+        }
+
+        func authoredGoalPose(for id: UUID, item: SceneEntity, body: Int) -> ScenePose {
+            let initial = Self.scenePose(compiled.descriptionFramePose(poses[body], steelBody: body))
+            if let matched = goals.first(where: { $0.id == id }) {
+                let change = matched.apply(to: item).placement * item.placement.inverse
+                return change * initial
+            }
+            return initial
+        }
+
         targets = try goals.map { goal in
-            guard let item = scene.entity(goal.id), item.kind == .object,
-                  item.model.bodies.count == 1, item.fixedBase != true else {
+            let (item, body) = try bodyIndex(for: goal.id)
+            guard item.kind == .object, item.fixedBase != true else {
                 throw ViewerError.load("Missing movable goal object")
             }
-            let index = scene.entities.prefix { $0.id != goal.id }.reduce(0) { $0 + $1.model.bodies.count }
-            let body = compiled.steelBodyOfSceneBody[index]
-            let initial = compiled.descriptionFramePose(poses[body], steelBody: body)
-            let change = goal.apply(to: item).placement * item.placement.inverse
-            return Target(body: body, expected: change.transform * initial)
+            let expected = authoredGoalPose(for: goal.id, item: item, body: body)
+            if let refID = goal.relativeTo {
+                guard refID != goal.id else { throw ViewerError.load("Object cannot reference itself") }
+                let (refItem, refBody) = try bodyIndex(for: refID)
+                let refExpected = authoredGoalPose(for: refID, item: refItem, body: refBody)
+                return Target(
+                    body: body, expected: expected, referenceBody: refBody,
+                    relativeExpected: refExpected.inverse * expected,
+                    requireContact: goal.requireContact == true)
+            }
+            return Target(
+                body: body, expected: expected, referenceBody: nil,
+                relativeExpected: nil, requireContact: goal.requireContact == true)
+        }
+
+        if usesRelativeChannels, let contacts = compiled.contacts {
+            binding = contacts
+            producer = try contacts.makeCPUProducer()
+        } else {
+            binding = nil
+            producer = nil
         }
     }
 
     func sample(_ poses: [Transform]) -> [[Float]] {
-        let stride = poses.count / compiled.worldCount
-        return (0..<compiled.worldCount).map { world in
+        let worlds = compiled.worldCount
+        let stride = poses.count / worlds
+        var worldContacts = [Set<SIMD2<Int>>](repeating: [], count: worlds)
+        if usesRelativeChannels, let binding, let producer {
+            let input = zip(binding.bodyTargets, poses).map {
+                BodyPoseRecord(body: $0, position: $1.position, rotation: $1.rotation)
+            }
+            if let stream = try? producer.detect(poses: BodyPoseStream(records: input), capacity: 512 * worlds),
+                stream.count == stream.candidateCount
+            {
+                func owner(_ s: Int32) -> Int {
+                    s < 0 ? -1 : Int(compiled.model.contactBodyOfShape[Int(s)])
+                }
+                for c in stream.records.prefix(stream.count) {
+                    let a = owner(c.shapeA), b = owner(c.shapeB)
+                    let w = Int(c.worldIndex)
+                    if w >= 0 && w < worlds {
+                        worldContacts[w].insert(SIMD2(min(a, b), max(a, b)))
+                    }
+                }
+            }
+        }
+        return (0..<worlds).map { world in
             var row = [Float]()
             for target in targets {
                 let i = world * stride + target.body
-                let pose = compiled.descriptionFramePose(poses[i], steelBody: i)
-                let p = pose.position
-                let cosine = abs(simd_dot(pose.rotation.vector, target.expected.rotation.vector))
-                let angle = 2 * acos(min(1, cosine)) * 180 / Float.pi
-                let distance = simd_distance(p, target.expected.position) * 1000
-                let approach = hand.map { simd_distance(poses[world * stride + $0].position, p) } ?? 0
-                row += [p.x,p.y,p.z,distance,angle,approach]
+                let pose = Self.scenePose(compiled.descriptionFramePose(poses[i], steelBody: i))
+                let expected: ScenePose
+                let reportedPosition: SIMD3<Double>
+                if let refBody = target.referenceBody, let relExpected = target.relativeExpected {
+                    let refIndex = world * stride + refBody
+                    let refPose = Self.scenePose(compiled.descriptionFramePose(poses[refIndex], steelBody: refIndex))
+                    expected = refPose * relExpected
+                    reportedPosition = (refPose.inverse * pose).position
+                } else {
+                    expected = target.expected
+                    reportedPosition = pose.position
+                }
+                let cosine = abs(simd_dot(pose.rotation.vector, expected.rotation.vector))
+                let angle = Float(2 * acos(min(1, cosine)) * 180 / Double.pi)
+                let distance = Float(simd_distance(pose.position, expected.position) * 1000)
+                let approach = hand.map {
+                    simd_distance(poses[world * stride + $0].position, SIMD3<Float>(pose.position))
+                } ?? 0
+                let p = SIMD3<Float>(reportedPosition)
+                if usesRelativeChannels {
+                    let hasContact: Bool
+                    if let refBody = target.referenceBody {
+                        hasContact = worldContacts[world].contains(SIMD2(min(target.body, refBody), max(target.body, refBody)))
+                    } else {
+                        hasContact = worldContacts[world].contains(where: { $0.x == target.body || $0.y == target.body })
+                    }
+                    row += [p.x, p.y, p.z, distance, angle, approach, hasContact ? 1 : 0]
+                } else {
+                    row += [p.x, p.y, p.z, distance, angle, approach]
+                }
             }
             return row
         }

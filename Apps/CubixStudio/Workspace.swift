@@ -50,8 +50,9 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             // to the chosen checkpoint even after the runtime refreshes its list.
             self.world.policies = [record.method]
             guard self.world.selected == record.method, !self.world.varyEvaluation, reward.isFinite else { return }
-            self.comparison[self.testingCurrentLayout ? .current : .original] =
-                EvaluationResult(success: passed == 1, reward: reward)
+            let slot: StartLayout =
+                self.world.shuffledRGBControl ? .shuffledControl : (self.testingCurrentLayout ? .current : .original)
+            self.comparison[slot] = EvaluationResult(success: passed == 1, reward: reward)
         }
         if let data = try? Data(contentsOf: recentFile),
             let paths = try? JSONDecoder().decode([String].self, from: data)

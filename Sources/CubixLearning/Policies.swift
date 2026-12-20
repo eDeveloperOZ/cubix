@@ -27,6 +27,7 @@ struct LearnedPolicy {
     let weights: Weights
     let camera: String?
     let net: Network
+    let act: ACTRuntime?
     let width: Int
     let kind: String
 
@@ -42,6 +43,12 @@ struct LearnedPolicy {
         width = joints
         camera = metadata["camera"]
         weights = w
+        if kind == "ACT" {
+            act = try ACTRuntime(weights: w, metadata: metadata, joints: joints)
+            net = Network(parameters: [])
+            return
+        }
+        act = nil
         var shapes = [String: [Int]]()
         switch kind {
         case "RGB":
@@ -53,6 +60,15 @@ struct LearnedPolicy {
             ]
         case "Imitation": shapes = [Network.keys[0]: [16, 1], Network.keys[1]: [1, 16]]
         case "RL": shapes = ["gain": [1]]
+        case "PPO":
+            shapes = [
+                PPONetwork.actorKeys[0]: [PPONetwork.hidden, joints],
+                PPONetwork.actorKeys[1]: [PPONetwork.hidden],
+                PPONetwork.actorKeys[2]: [joints, PPONetwork.hidden],
+                PPONetwork.actorKeys[3]: [joints],
+                PPONetwork.actorKeys[4]: [joints],
+                "scale": [1],
+            ]
         case "Trajectory": shapes = ["commands": [horizon, joints]]
         case "Placement": shapes = ["release_mm": [1, 2]]
         default: throw RuntimeError.invalid(kind)
@@ -65,8 +81,15 @@ struct LearnedPolicy {
         net = Network(parameters: Network.keys.compactMap { shapes[$0] == nil ? nil : w[$0] })
     }
 
+    func reset() {
+        act?.reset()
+    }
+
     func action(_ q: [Float], goal: [Float], image: [Float] = [], scale: Float = 0.05) throws -> [Float] {
         guard q.count == width, goal.count == width else { throw RuntimeError.invalid("joint input") }
+        if kind == "ACT", let act {
+            return try act.action(q, image: image)
+        }
         let x = MLXArray(q)
         let w = weights
         let output: MLXArray
@@ -78,6 +101,13 @@ struct LearnedPolicy {
             let delta = w["limits"]! * clip(net(input), min: -1, max: 1)
             output = clip(x + delta, min: w["low"]!, max: w["high"]!)
         case "RL": output = x + clip((MLXArray(goal) - x) * w["gain"]!, min: -scale, max: scale)
+        case "PPO":
+            let stepScale = w["scale"]?.asArray(Float.self).first ?? scale
+            let obs = PPONetwork.encode(
+                q: x.reshaped(1, width), goals: MLXArray(goal, [1, width]), scale: stepScale)
+            let params = PPONetwork.actorKeys.map { w[$0]! }
+            let meanDelta = PPONetwork.actorMean(obs, params: params).reshaped(width) * stepScale
+            output = x + meanDelta
         case "Imitation":
             let error = (MLXArray(goal) - x) / scale
             output = x + scale * net(error.reshaped(width, 1)).reshaped(width)

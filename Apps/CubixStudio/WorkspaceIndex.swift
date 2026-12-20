@@ -103,7 +103,9 @@ struct WorkspaceIndex: Codable {
                 {
                     let name = file.deletingPathExtension().lastPathComponent
                     let method = history.contains(file) ? String(name.split(separator: "-").last ?? "") : name
-                    guard ["Imitation", "RL", "RGB", "Trajectory", "Placement"].contains(method) else { continue }
+                    guard ["Imitation", "RL", "PPO", "RGB", "ACT", "Trajectory", "Placement"].contains(method) else {
+                        continue
+                    }
                     result.append(
                         ModelRecord(
                             scene: scene, number: i + 1, run: run, weight: file, method: method,
