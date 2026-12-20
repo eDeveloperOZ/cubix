@@ -1,108 +1,71 @@
-<p align="center">
-  <img src="docs/media/cubix.svg" width="100%" alt="Cubix • Robot learning on Apple silicon">
-</p>
+# Cubix Studio v0.2.0-preview.1 (build 3)
 
-<p align="center">
-  <a href="https://github.com/eDeveloperOZ/cubix/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/eDeveloperOZ/cubix?style=social"></a>
-  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-00786f"></a>
-  <a href="https://github.com/ml-explore/mlx"><img alt="MLX" src="https://img.shields.io/badge/MLX-Apple%20silicon-111827"></a>
-  <a href="https://github.com/skild-ai/steel-metal"><img alt="Steel Metal" src="https://img.shields.io/badge/physics-Steel%20Metal-146e9e"></a>
-</p>
-
-<h2 align="center">Build. Demonstrate. Train. Evaluate.<br>All local. All on Apple silicon.</h2>
-
-<p align="center">
-  Created by <a href="https://github.com/eDeveloperOZ">Ofir Ozeri</a><br>
-  <a href="#quick-start">Quick start</a> · <a href="#demo">Demo</a> · <a href="docs/DIRECTION.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a>
-</p>
-
-Build a scene on your Mac or teach a simulated SO-101 to move a cube into a bowl. Record demonstrations in
-[Steel Metal](https://github.com/skild-ai/steel-metal), train a small policy on the GPU
-with [MLX](https://github.com/ml-explore/mlx), then watch it drive the same scene in Swift.
-After setup and the first download of each robot, the loop runs offline. No cloud account or PyTorch required.
-
-## Demo
-
-![Cubix Studio evaluating a simulated SO-101 transfer on an Apple silicon Mac](docs/media/studio.png)
-
-Move the cube and bowl, switch from a fixed script to a trained controller and press
-**Play**. Switch to **Wrist** to see what the gripper sees. The solver decides whether
-the grasp holds. You can inspect and save failures too.
+Build a scene, record robot demonstrations, train with MLX and evaluate
+controllers locally in Swift on Apple silicon.
 
 ## Quick start
 
-### Native Studio preview
+**Source build** requires an Apple silicon Mac, native arm64 Terminal,
+macOS 14 or newer with an SDK and Command Line Tools providing Swift 6.4
+or newer, Git and [uv](https://docs.astral.sh/uv/). Use a macOS version
+supported by your toolchain. Tests used Swift 6.4.2. Setup uses Python
+3.12 through uv. The launcher also uses the developer tools’ Python 3 (3.9+). The first build needs internet for the pinned Steel
+checkout, Swift packages, Python packages, MLX kernels and verified robot
+meshes. Allow several minutes and several GB of free space. Run
+`xcode-select --install` for missing tools and `brew install uv` if you
+use Homebrew. Check `swift --version` before starting.
 
-The app targets Apple silicon and macOS 14 or later. Hardware testing
-used macOS 27.2.1 on M1. To build from source use Swift 6.4 Command Line
-Tools, Git and uv. Open the built app directly.
-
-```bash
-./scripts/build-app.sh
-open ".build/Cubix Studio.app"
-```
-
-The build uses Python. The built app opens without it. Build a scene,
-select a task, record an episode and train or evaluate locally. Reading
-old NPZ demonstrations and exporting LeRobot datasets use the optional
-Python environment. The command launchers prefer the app once built.
-Set `CUBIX_LEGACY=1` to run the original workflow.
-[Compatibility and checks](docs/MIGRATION.md) · [Headless use](docs/DEVELOPMENT.md#native-development)
-
-### Original workflow
-
-Use an Apple silicon Mac with macOS 14+, recent Xcode Command Line Tools and
-[uv](https://docs.astral.sh/uv/). If needed, first run `xcode-select --install` and
-install uv with `brew install uv`. Open Terminal in a native arm64 session.
+The following commands target the planned preview tag. Until that tag
+is available, use the last command from the root of the candidate checkout.
 
 ```bash
-git clone https://github.com/eDeveloperOZ/cubix.git
+git clone --branch v0.2.0-preview.1 --single-branch https://github.com/eDeveloperOZ/cubix.git
 cd cubix
-"./Cubix Pick and Place.command" --wrist
-```
-
-**Keep the quotes around the filename.** This opens the live wrist view of a small
-trained transfer. Omit `--wrist` for the external view. The first launch downloads
-Steel Metal and the robot meshes, prepares Python 3.12 and compiles Swift. Allow
-several minutes. Subsequent launches reuse the build. No separate Steel checkout needed.
-
-### Train and test your own layout
-
-Close the viewer and run this from the same folder. You can also start here directly
-after cloning.
-
-```bash
 "./Cubix Studio.command"
 ```
 
-![Four copies of the same saved scene in Steel Metal](docs/media/worlds.png)
+The launcher builds the native app on first use. Quit Studio before another
+GPU session. Later launches reuse the bundle. Source changes trigger a
+rebuild. Force one with `CUBIX_REBUILD=1 "./Cubix Studio.command"`.
+Use an absolute `CUBIX_CACHE` path to relocate the default
+`${XDG_CACHE_HOME:-$HOME/.cache}/cubix` cache. Keep the same cache
+between launches. The local build, environment and projects live in
+`.build`, `.venv` and `runs/studio` respectively. No external Steel
+checkout or pre-trained weights are required.
 
-1. **Build** starts on an empty floor. Add **Table**, **SO-101**, **Cube** and **Bowl**.
-   Keep the default positions for a first run. Try **Play** and drag the cube by a face,
-   then **Return to Edit**.
-2. **Task → Scene goal** starts empty. Choose a movable object, edit its pose and
-   press **Add target**. Switch **Start / Goal** to compare. For example, flip the
-   bowl, add its target, then place the cube on the exposed base.
-3. **Train → Train on Metal** searches joint trajectories in parallel worlds.
-   **Evaluate → Trajectory → Play policy** shows the best attempt. A difficult
-   target may need demonstrations or a better controller.
-4. **Open → Training projects** restores your work. To try a calibrated transfer
-   instead, choose **Pick & place example**, train and evaluate **Placement**.
+## Demo
 
-For a camera experiment, select **Joint reach** and record a successful demonstration
-with the **Wrist** view and RGB enabled. Select the same **Input** in **Train**, click
-**Train RGB policy**, then evaluate **RGB**. [Step-by-step guide](docs/STUDIO.md)
+To see a short transfer from the gripper camera, close Studio and run
 
-### Try the wrist-camera demo
+```bash
+"./Cubix Pick and Place.command" --wrist
+```
 
-Open **Tabletop demo** in the top bar. Train the XY model or choose **Train wrist vision**.
-In **Build**, try cube **201, −74** and bowl **229, 94** in millimetres. Select a controller
-and press **Play**. **Vision** estimates cube XY from the first wrist image with a known
-bowl position. **Track XY** updates the trajectory from simulator positions if you pull
-the cube early in the approach. Turn on **Record RGB** before Play, then save the LeRobot
-episode from **Evaluate**.
+Omit `--wrist` for an external view. This fits a demonstration-based
+controller from bundled keyframes on first use. To try your own experiment
+in Studio, follow these steps.
 
-[Studio guide](docs/STUDIO.md) · [Wrist example](docs/TABLETOP.md) · [Measured results](docs/STATUS.md)
+1. **Build** — choose **SO-101 template** and select the cube.
+2. **Task** — choose **Joint reach** and select the wrist camera as the RGB observation.
+3. **Demonstrate** — record with **Script**, then use **Watch recording**.
+4. **Train** — choose **Train RGB policy** after a successful recording.
+5. **Evaluate** — choose **RGB** and play. Move the cube in Build and compare
+   **Replay original** and **Test current layout** in Evaluate.
+
+The task measures joint reach. Recording video and solving an object
+manipulation task are separate checks. See the [Studio guide](docs/STUDIO.md)
+and [release notes](docs/RELEASE.md) for limits and compatibility.
+
+## Original workflow
+
+```bash
+CUBIX_LEGACY=1 "./Cubix Studio.command"
+CUBIX_LEGACY=1 "./Cubix Pick and Place.command" --wrist
+```
+
+These keep the Python reference workflow accessible. The native app runs
+independently after installation. The optional local Python adapter reads
+older NPZ episodes and exports LeRobot datasets.
 
 ## What works today
 

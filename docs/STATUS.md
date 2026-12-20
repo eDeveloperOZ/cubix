@@ -4,13 +4,13 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
-## 2026-12-13 · Integrated Studio review
+## Studio Developer Preview
 
-M1, macOS 27.2.1, Steel 0b8ca0e. Integration starts at 4afe7e6 and pins
-infrastructure to 9aaa395 including bcaf9c3. [Local review guide](STUDIO.md#local-integrated-review).
-The isolated launcher uses its own bundle ID, example copies and project
-list. The first preview remains frozen. All Metal checks used the shared
-lock and disposable runs.
+See [release notes](RELEASE.md), [the five-mode tutorial](../README.md#demo)
+and [local verification](DEVELOPMENT.md#preview-verification).
+The first preview uses the integrated editor, wrist sensing, recording
+playback and contact baseline from fb535ff. The previous hardware
+checks below apply to that baseline.
 
 | Controller | Original | Edited | Repeat after reopening |
 | --- | --- | --- | --- |
@@ -26,8 +26,7 @@ round passed 2/2 and the original fixed start still missed. These are
 regression checks. Neither test establishes generalization.
 
 - `scripts/build-app.sh`, `scripts/build-runtime.sh`, `scripts/check-swift.sh`
-  and 65 Python tests passed. Use `export CUBIX_APP_DIR="$PWD/.build/Cubix Studio Review.app"`
-  with the app build and test scripts for this configuration.
+  and 65 Python tests passed on that baseline.
 - `CUBIX_CONTACT_CATALOG="$CUBIX_APP_DIR/Contents/Resources/tabletop" ./tests/contacts.sh --compare`
   passed including the reference grasp (62.35 mm peak lift). Set
   `CUBIX_LEGACY_FIXTURE` to the resulting disposable `old` directory.
@@ -41,14 +40,7 @@ regression checks. Neither test establishes generalization.
   `./tests/workspace.sh --headless` passed. `./tests/review.sh <rgbPair-run-root>`
   pressed the native buttons in two isolated 1152 × 720 content windows.
   Video reached 1 s with simulation step 0. The second run populated the
-  comparison. [Library](../runs/studio-review/Evidence/recordings.png),
-  [video](../runs/studio-review/Evidence/video.png),
-  [comparison](../runs/studio-review/Evidence/compare.png),
-  [inside](../runs/studio-review/Evidence/inside.png) and
-  [stack](../runs/studio-review/Evidence/stack.png) are local evidence.
-- The native `CUBIX_AUTHOR_CHECK=1` smoke test passed. The trajectory
-  missed as expected and RGB passed 1/1. `tests/check_native_artifacts.py`
-  reproduced four reference scores and verified video timestamps.
+  comparison.
 - The separate high-speed contact investigation and macOS 14 verification
   remain open. Placement was tested before the final video UI change.
   The delivered binary repeated the RGB and window checks. Legacy NPZ

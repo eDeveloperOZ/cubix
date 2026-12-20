@@ -256,7 +256,7 @@ See [runtime interfaces](RUNTIME.md) for buffer ownership and UI integration.
 ### Local packaging
 
 `./scripts/build-dmg.sh` packages the current build and an Applications
-link into an ignored, timestamped image and verifies it with hdiutil.
+link into an ignored, versioned image and verifies it with hdiutil.
 Build the latest app first. This is a local engineering build. Before
 a public release audit redistribution of every renderer dependency, mesh,
 shader and library. With explicit release authorization, use a Developer
