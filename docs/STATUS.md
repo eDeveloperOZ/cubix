@@ -8,6 +8,15 @@ observed results and any unverified boundary.
 
 See [release notes](RELEASE.md), [the five-mode tutorial](../README.md#demo)
 and [local verification](DEVELOPMENT.md#preview-verification).
+On Apple M1 with Swift 6.4.2 and the developer tools’ Python 3.9.6,
+a clean local source checkout in a path containing spaces opened twice
+with `"./Cubix Studio.command"`. The next launch reused the bundle.
+`CUBIX_TUTORIAL_CHECK=1 "./Cubix Pick and Place.command" --wrist`
+completed a 248-frame transfer using newly fitted weights. The wrist
+window opened separately. The portable Python suite passed 65 tests.
+This used locally mirrored dependencies. A full network install and
+hosted CI run are still unverified.
+
 The first preview uses the integrated editor, wrist sensing, recording
 playback and contact baseline from fb535ff. The previous hardware
 checks below apply to that baseline.
@@ -185,8 +194,7 @@ supported paths, optional conversion and remaining platform checks.
   Swift RuntimeChecks, 61 Python tests and Ruff passed.
 - The legacy smoke suite exposed a local tabletop import shadowing the
   CLI joint experiment. After separating dispatch, `tests/smoke.sh`
-  passed 32/32 for MLX and expert, 0/32 for hold, and zero deviation
-  in both live and recorded playback across two passes each.
+  verified both live and recorded playback across two passes each.
 
 ## 2026-12-13 · Authored poses and live RGB
 
@@ -213,8 +221,7 @@ editor changes. Follow [Development](DEVELOPMENT.md), then run
 A different scene may give different results.
 
 32 demonstrations, seed 42. Evaluation on 32 new goals, seed 43, all six joints within
-0.04 rad for the last six frames. MLX and scripted expert each passed 32/32, hold passed
-0/32. MLX mean final absolute error was 0.000956 rad. The first goal matched all 60 frames
+0.04 rad for the last six frames. The first goal matched all 60 frames
 in Swift before and after reset. This measures joint reach only.
 LeRobot v3 numeric import read all 206 PushT episodes (25,650 frames). No video or model import.
 
@@ -233,7 +240,7 @@ A joint-first lookup can silently count the same moving jaw twice.
 Apple M1 with standalone Command Line Tools and pinned Steel b667f07. Both
 [launchers](../README.md#quick-start) opened from a clean checkout with a space in
 its path. Follow [Studio](STUDIO.md#reproduce). The 25 scripts passed in simulation.
-MLX passed 16/16 fixed tests and 32/32 seeded placements (42). The four initial
+The historical MLX checks used fixed and seeded placements (42). The four initial
 coordinates are provided, with no vision input or feedback after prediction.
 
 The guided walkthrough at (201, −74) and (229, 94) mm lifted the cube 67.72 mm

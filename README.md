@@ -1,28 +1,37 @@
-# Cubix Studio v0.2.0-preview.1 (build 3)
+<p align="center">
+  <img src="Apps/CubixStudio/Brand/cubix.svg" width="108" alt="Cubix C formed by five cubes">
+</p>
 
-Build a scene, record robot demonstrations, train with MLX and evaluate
-controllers locally in Swift on Apple silicon.
+<h1 align="center">Cubix Studio v0.2.0-preview.1 (build 3)</h1>
+
+<p align="center">
+  <strong>Build. Demonstrate. Train. Evaluate.<br>All local. All on Apple silicon.</strong>
+</p>
+
+<p align="center">
+  Created by <a href="https://github.com/eDeveloperOZ">Ofir Ozeri</a><br>
+  <a href="#quick-start">Quick start</a> · <a href="#demo">Demo</a> · <a href="docs/DIRECTION.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="LICENSE">Apache 2.0</a>
+</p>
 
 ## Quick start
 
-**Source build** requires an Apple silicon Mac, native arm64 Terminal,
-macOS 14 or newer with an SDK and Command Line Tools providing Swift 6.4
-or newer, Git and [uv](https://docs.astral.sh/uv/). Use a macOS version
-supported by your toolchain. Tests used Swift 6.4.2. Setup uses Python
-3.12 through uv. The launcher also uses the developer tools’ Python 3 (3.9+). The first build needs internet for the pinned Steel
-checkout, Swift packages, Python packages, MLX kernels and verified robot
-meshes. Allow several minutes and several GB of free space. Run
-`xcode-select --install` for missing tools and `brew install uv` if you
-use Homebrew. Check `swift --version` before starting.
-
-The following commands target the planned preview tag. Until that tag
-is available, use the last command from the root of the candidate checkout.
+On an Apple silicon Mac, use a native arm64 Terminal, macOS 14 or newer,
+an SDK and Command Line Tools with Swift 6.4+ and Python 3.9+, Git and
+[uv](https://docs.astral.sh/uv/). Check `swift --version` and use a macOS
+version supported by your toolchain.
 
 ```bash
 git clone --branch v0.2.0-preview.1 --single-branch https://github.com/eDeveloperOZ/cubix.git
 cd cubix
 "./Cubix Studio.command"
 ```
+
+The first source build needs several GB of free space and internet for
+Steel Metal, Swift packages, Python 3.12 via uv, MLX kernels and verified
+robot meshes. Allow several minutes. For missing tools use
+`xcode-select --install` and, with Homebrew, `brew install uv`.
+
+![Cubix Studio with the SO-101 in Build](docs/media/studio.png)
 
 The launcher builds the native app on first use. Quit Studio before another
 GPU session. Later launches reuse the bundle. Source changes trigger a
@@ -45,9 +54,9 @@ Omit `--wrist` for an external view. This fits a demonstration-based
 controller from bundled keyframes on first use. To try your own experiment
 in Studio, follow these steps.
 
-1. **Build** — choose **SO-101 template** and select the cube.
+1. **Build** — choose **Use SO-101 template** and select the cube.
 2. **Task** — choose **Joint reach** and select the wrist camera as the RGB observation.
-3. **Demonstrate** — record with **Script**, then use **Watch recording**.
+3. **Demonstrate** — choose **Script** and record, then use **Watch recording**.
 4. **Train** — choose **Train RGB policy** after a successful recording.
 5. **Evaluate** — choose **RGB** and play. Move the cube in Build and compare
    **Replay original** and **Test current layout** in Evaluate.
@@ -64,7 +73,7 @@ CUBIX_LEGACY=1 "./Cubix Pick and Place.command" --wrist
 ```
 
 These keep the Python reference workflow accessible. The native app runs
-independently after installation. The optional local Python adapter reads
+independently after the build. The optional local Python adapter reads
 older NPZ episodes and exports LeRobot datasets.
 
 ## What works today
@@ -77,8 +86,8 @@ older NPZ episodes and exports LeRobot datasets.
 | Inspect | Run the policy in the viewer, replay commands and check reset consistency |
 | Exchange | Read numeric LeRobotDataset v3 episodes and write episodes with optional RGB video |
 
-In the separate [joint reach task](docs/DEVELOPMENT.md), the learned controller reached all 32 held-out goals. So did the
-scripted expert. The hold baseline reached none. [Experiment details](docs/STATUS.md)
+[See the test conditions and results](docs/STATUS.md#studio-developer-preview)
+for the wrist camera and placement experiments.
 
 ## Where we're going
 

@@ -297,3 +297,29 @@ scene, camera poses, recording and reopening. The second drives a field
 in the dedicated test window and captures that window on macOS 14.4 or
 newer. Outputs stay under a fresh `runs/authoring.*` folder. The script
 uses the shared GPU lock for each app launch and disables Python conversion.
+
+## Preview verification
+
+Run `python3 tests/public_tree.py` in a Git checkout. This checks tracked
+paths, local document links, shell syntax, the release label and rejection
+of an out-of-date app. The portable CI job uses CPython 3.12 with pytest,
+NumPy, SciPy, pandas, PyArrow and av, then `python -m pytest -q`.
+The macOS job runs `swift run -c release RuntimeChecks`. Neither needs
+Apple GPU access, MLX, robot meshes, credentials or a private runner.
+
+For hardware acceptance on Apple silicon, launch once from the root
+using the [quick start](../README.md#quick-start), then quit. Run
+
+```bash
+./scripts/build-runtime.sh
+./scripts/check-swift.sh
+export CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app"
+./tests/workspace.sh
+./tests/authoring.sh geometry cameras training rgbPair
+# Use the directory printed by authoring.sh as the argument to tests/review.sh
+CUBIX_TUTORIAL_CHECK=1 "./Cubix Pick and Place.command" --wrist
+```
+
+The scripts serialize Metal sessions using the shared Steel lock.
+Keep the disk image and private acceptance output local. Read
+[third-party notices](THIRD_PARTY.md) before distributing any binary.

@@ -29,7 +29,6 @@ if [[ -z "${STEEL_METAL_PATH:-}" ]]; then
 else
     root="$(cd "$STEEL_METAL_PATH" && pwd)"
     export STEEL_METAL_PATH="$root"
-    export STEEL_METAL_PATH="$root"
 fi
 mkdir -p .build
 signature="$( { printf '%s\n' "$root" "$PWD"; cat pyproject.toml "$root/python/pyproject.toml" scripts/build-constraints.txt; } | shasum -a 256 )"
@@ -50,7 +49,7 @@ if [[ ! -f "$root/.build/release/libSteelC.dylib" ]]; then
 fi
 if [[ ! -e "$root/Viewer/.build/release/SteelViewer.o" ]]; then
     echo "Building the Swift viewer…"
-    swift build --cache-path "$CUBIX_CACHE/swiftpm" -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
+    swift build --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
 fi
 bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
 if [[ ${CUBIX_NATIVE_BUILD:-0} != 1 && ( ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ) ]]; then
