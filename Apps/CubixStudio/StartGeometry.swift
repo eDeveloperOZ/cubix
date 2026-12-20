@@ -1,5 +1,6 @@
 import Foundation
 import Scene
+import Solver
 import SteelViewer
 import simd
 
@@ -54,6 +55,7 @@ enum StartGeometry {
         let entity: SceneEntity
         let solids: [Solid]
         let meshes: [GuardMesh]
+        let visualPrimitives: [Solid]
 
         init(_ item: SceneEntity, poses: [ScenePose]) throws {
             entity = item
@@ -63,7 +65,7 @@ enum StartGeometry {
                 throw ViewerError.load("Invalid start pose on \(item.name).")
             }
             var physical = [Solid]()
-            var covered = Set<Int>()
+
             for shape in item.model.shapes where !shape.isEditorFloor {
                 if let i = shape.body, !poses.indices.contains(i) {
                     throw ViewerError.load("Missing collision body.")
@@ -71,46 +73,61 @@ enum StartGeometry {
                 let frame = shape.body.map { poses[$0] } ?? item.placement
                 if let solid = Solid(shape, root: frame) {
                     physical.append(solid)
-                    if let i = shape.body { covered.insert(i) }
                 } else if shape.geometry != .plane {
                     throw ViewerError.load("Cannot check \(item.name) · \(shape.geometry.name) at Start.")
                 }
             }
             solids = physical
             var extra = [GuardMesh]()
-            if item.kind == .robot {
-                for visual in item.model.visuals {
-                    guard let i = visual.body, !covered.contains(i), case .mesh(let mesh) = visual.geometry else {
-                        continue
-                    }
-                    guard poses.indices.contains(i) else { throw ViewerError.load("Missing visual body.") }
-                    extra.append(GuardMesh(mesh, frame: poses[i] * visual.pose, link: item.model.bodies[i].name))
+            var primitives = [Solid]()
+            for visual in item.model.visuals where item.kind != .table {
+                if let i = visual.body, !poses.indices.contains(i) {
+                    throw ViewerError.load("Missing visual body.")
+                }
+                let frame = visual.body.map { poses[$0] } ?? item.placement
+                let link = visual.body.map { item.model.bodies[$0].name } ?? item.name
+                switch visual.geometry {
+                case .mesh(let mesh):
+                    extra.append(GuardMesh(mesh, frame: frame * visual.pose, link: link))
+                case .shape(let geometry):
+                    let shape = SceneDescription.Shape(
+                        name: link, body: visual.body, pose: visual.pose, geometry: geometry)
+                    if let part = Solid(shape, root: frame) { primitives.append(part) }
                 }
             }
             meshes = extra
+            visualPrimitives = primitives
         }
 
-        func contact(with other: Instance) -> String? {
-            for part in solids {
-                for obstacle in other.solids where part.intersects(obstacle) {
-                    return [part.name, obstacle.name].filter { !$0.isEmpty }.joined(separator: " / ")
-                }
-            }
-            // Decorative mounting flanges can extend below the mounting plane.
-            // Only use fallback meshes against props, never the mounting table.
-            if other.entity.kind != .table {
-                for mesh in meshes where other.solids.contains(where: mesh.intersects) { return mesh.link }
-            }
-            if entity.kind != .table {
-                for mesh in other.meshes where solids.contains(where: mesh.intersects) { return mesh.link }
-            }
+        func visualOverlap(_ other: Instance) -> String? {
+            guard other.entity.kind != .table else { return nil }
+            for mesh in meshes where other.solids.contains(where: mesh.intersects) { return mesh.link }
+            for part in visualPrimitives where other.solids.contains(where: part.intersects) { return part.name }
             return nil
+        }
+
+        func contact(with other: Instance) -> Bool {
+            for part in solids where other.solids.contains(where: part.intersects) { return true }
+            // A link may have a small collider on just one end. Always test its
+            // visible surfaces too, without turning a hollow mesh into a hull.
+            return visualOverlap(other) != nil || other.visualOverlap(self) != nil
+        }
+    }
+
+    struct Conflict: LocalizedError, CustomStringConvertible {
+        let description: String
+        var errorDescription: String? { description }
+    }
+
+    static func validateEdit(_ scene: EditorScene, replacing item: SceneEntity? = nil, moved: UUID? = nil) throws {
+        do { try validate(scene, replacing: item, moved: moved) } catch let error as Conflict {
+            throw Conflict(description: "Position unchanged. " + error.description)
         }
     }
 
     static func validate(
         _ scene: EditorScene, replacing item: SceneEntity? = nil,
-        actual: [ScenePose]? = nil
+        actual: [ScenePose]? = nil, moved: UUID? = nil
     ) throws {
         var offset = 0
         let instances = try scene.entities.map { existing -> Instance in
@@ -124,18 +141,25 @@ enum StartGeometry {
         for (i, a) in instances.enumerated() {
             if item == nil || item?.id == a.entity.id {
                 for part in a.solids where part.center.z - part.extent(V(0, 0, 1)) < -Solid.tolerance {
-                    throw ViewerError.load("\(a.entity.name) crosses the floor. Raise it in Build.")
+                    throw Conflict(description: "\(a.entity.name) crosses the floor. Raise it above the floor.")
                 }
             }
             for b in instances.dropFirst(i + 1) {
                 if let item, item.id != a.entity.id && item.id != b.entity.id { continue }
-                if let info = a.contact(with: b) {
-                    let detail = info.isEmpty ? "" : " (\(info))"
+                if a.contact(with: b) {
+                    let pair = [a.entity, b.entity]
                     let movable =
-                        a.entity.kind == .table || (a.entity.kind == .robot && b.entity.kind == .object) ? b : a
-                    throw ViewerError.load(
-                        "\(a.entity.name) intersects \(b.entity.name)\(detail). Move \(movable.entity.name) clear in Build before running."
-                    )
+                        item ?? pair.first(where: { $0.id == moved }) ?? pair.first(where: { $0.kind == .object })
+                        ?? a.entity
+                    let other = movable.id == a.entity.id ? b.entity : a.entity
+                    var advice = "Move \(movable.name) to a clear spot."
+                    if movable.boxSize != nil && other.receptacle && other.rotation.act(V(0, 0, 1)).z > 0.999 {
+                        advice =
+                            "To place \(movable.name) inside, click the flat center of \(other.name), away from the rim."
+                    } else if other.kind == .table {
+                        advice = "Raise \(movable.name) to the tabletop or choose a clear spot."
+                    }
+                    throw Conflict(description: "\(movable.name) intersects \(other.name). \(advice)")
                 }
             }
         }
@@ -161,33 +185,40 @@ enum StartGeometry {
             if item.kind == .robot { arms.append(entry) } else { objects.append(entry) }
         }
         for arm in arms {
-            for mesh in arm.meshes {
-                for prop in objects where prop.solids.contains(where: mesh.intersects) {
+            for prop in objects {
+                if let link = arm.visualOverlap(prop) {
                     return
-                        "\(prop.entity.name) overlaps \(arm.entity.name) · \(mesh.link). This link has no physics collider. Stop to restore Start."
+                        "\(prop.entity.name) overlaps \(arm.entity.name) · \(link). Collision shapes may not cover this surface. Stop to restore Start."
                 }
             }
         }
         return nil
     }
 
-    static func checkReset(_ scene: EditorScene, _ session: SimulationSession) throws {
+    static func checkReset(_ scene: EditorScene, _ session: SimulationSession, _ compiled: CompiledScene) throws {
         let poses = session.bodyPoses()
         let map = session.content.solverBodyOfDescriptionBody
         let n = scene.entities.reduce(0) { $0 + $1.model.bodies.count }
         let stride = session.bodiesPerWorld
-        guard stride > 0, map.count >= n, poses.count == session.worlds * stride,
+        guard stride > 0, map.count >= n, compiled.principalRotation.count >= poses.count,
+            poses.count == session.worlds * stride,
             map.prefix(n).allSatisfy({ (0..<stride).contains($0) })
         else {
             throw ViewerError.load("Could not verify every starting body.")
         }
+        // Reuse only an exactly identical pose array in this one batch. Body
+        // transforms are read and mapped for every world, including the last.
+        var last: [ScenePose]?
         for w in 0..<session.worlds {
             let frames = map.prefix(n).map { i in
-                let t = poses[w * stride + i]
+                let slot = w * stride + i
+                let t = compiled.descriptionFramePose(poses[slot], steelBody: slot)
                 return ScenePose(
                     position: V(t.position),
                     rotation: simd_quatd(vector: SIMD4<Double>(t.rotation.vector)).normalized)
             }
+            if last == frames { continue }
+            last = frames
             do { try validate(scene, actual: frames) } catch {
                 throw ViewerError.load("World \(w+1) · \(message(error))")
             }
@@ -207,7 +238,7 @@ enum StartGeometry {
     }
 }
 
-// Guard the real surface of links that have no physics shape. Bounds are
+// Guard the visible surface even on partially covered links. Bounds are
 // only a broad phase. Clip each candidate triangle against each separate
 // wall or bottom, leaving the void and spaces between links accessible.
 struct GuardMesh {
@@ -226,13 +257,11 @@ struct GuardMesh {
     }
 
     func intersects(_ part: Solid) -> Bool {
-        guard part.rounded == nil else { return false }
-        let half = V(part.extent(V(1, 0, 0)), part.extent(V(0, 1, 0)), part.extent(V(0, 0, 1)))
-        let lo = part.center - half
-        let hi = part.center + half
-        if (high - lo).min() <= Solid.tolerance || (hi - low).min() <= Solid.tolerance { return false }
-        var crossings = 0
-        let ray = V(1, 0.3218, 0.1217)
+        let size = V(part.extent(V(1, 0, 0)), part.extent(V(0, 1, 0)), part.extent(V(0, 0, 1)))
+        let lo = part.center - size
+        let hi = part.center + size
+        let eps = Solid.tolerance
+        if (high - lo).min() <= eps || (hi - low).min() <= eps { return false }
         for index in triangles {
             guard Int(index.max()) < points.count else { return true }
             let a = points[Int(index.x)]
@@ -240,29 +269,55 @@ struct GuardMesh {
             let c = points[Int(index.z)]
             let lower = simd_min(a, simd_min(b, c))
             let upper = simd_max(a, simd_max(b, c))
-            if (upper - lo).min() > 0 && (hi - lower).min() > 0 && clips(a, b, c, part) { return true }
-            // Odd/even ray test also catches a small prop entirely inside a closed mesh.
-            let e = b - a
-            let f = c - a
-            let p = simd_cross(ray, f)
-            let det = simd_dot(e, p)
-            if abs(det) < 1e-15 { continue }
-            let t = part.center - a
-            let u = simd_dot(t, p) / det
-            if u < 0 || u > 1 { continue }
-            let q = simd_cross(t, e)
-            let v = simd_dot(ray, q) / det
-            if v >= 0 && u + v <= 1 && simd_dot(f, q) / det > 0 { crossings += 1 }
+            guard (upper - lo).min() > eps, (hi - lower).min() > eps else { continue }
+            if clips(a, b, c, part) { return true }
         }
-        return !crossings.isMultiple(of: 2)
+        // A fully enclosed solid can miss every surface. Test opposing rays and
+        // coalesce hits on shared edges, vertices and duplicated STL facets.
+        let p = part.center
+        guard (p - low).min() > eps, (high - p).min() > eps else { return false }
+        let rays = [V(1, 0.3218, 0.1217), V(-0.223, 1, 0.175), V(0.17, -0.145, 1)]
+        var votes = 0
+        for (i, ray) in rays.enumerated() {
+            var hits = [Double]()
+            for face in triangles {
+                let a = points[Int(face.x)]
+                let e = points[Int(face.y)] - a
+                let f = points[Int(face.z)] - a
+                let cross = simd_cross(ray, f)
+                let det = simd_dot(e, cross)
+                if abs(det) < 1e-15 { continue }
+                let t = p - a
+                let u = simd_dot(t, cross) / det
+                guard u >= -1e-9, u <= 1 + 1e-9 else { continue }
+                let q = simd_cross(t, e)
+                let v = simd_dot(ray, q) / det
+                if v >= -1e-9 && u + v <= 1 + 1e-9 { hits.append(simd_dot(f, q) / det) }
+            }
+            var parity = [false, false]
+            var previous = -Double.infinity
+            for distance in hits.sorted() where distance - previous > 1e-8 {
+                parity[distance < 0 ? 0 : 1].toggle()
+                previous = distance
+            }
+            if parity[0] && parity[1] { votes += 1 }
+            if votes == 2 { return true }
+            if i == 1 && votes == 0 { return false }
+        }
+        return false
     }
 
+    // Clip against the open interior. For a cylinder, first clip the cap
+    // planes, then test the projected polygon against the true disk.
     private func clips(_ a: V, _ b: V, _ c: V, _ part: Solid) -> Bool {
+        let eps = Solid.tolerance
+        if let radius = part.rounded {
+            let axis = part.axes[2] * part.half.z
+            return Self.segmentTriangle(part.center - axis, part.center + axis, a, b, c) < radius - eps
+        }
         var polygon = [a - part.center, b - part.center, c - part.center]
-        for (i, axis) in part.axes.enumerated() {
-            let bound =
-                (part.radius == nil ? part.half[i] : (i == 0 ? part.half.z : part.half.x * cos(.pi / 64)))
-                - Solid.tolerance
+        for (i, axis) in part.axes.prefix(part.radius == nil ? 3 : 1).enumerated() {
+            let bound = (part.radius == nil ? part.half[i] : part.half.z) - eps
             for normal in [axis, -axis] {
                 var previous = polygon.last!
                 var d = simd_dot(previous, normal) - bound
@@ -280,7 +335,43 @@ struct GuardMesh {
                 polygon = next
             }
         }
-        return true
+        guard let radius = part.radius else { return true }
+        let projected = polygon.map { $0 - part.axes[0] * simd_dot($0, part.axes[0]) }
+        guard projected.count >= 3 else { return false }
+        for i in 1..<(projected.count - 1) {
+            if Self.pointTriangle(.zero, projected[0], projected[i], projected[i + 1]) < radius - eps {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func pointTriangle(_ p: V, _ a: V, _ b: V, _ c: V) -> Double {
+        let n = simd_cross(b - a, c - a)
+        let area2 = simd_length_squared(n)
+        if area2 > 1e-32 && simd_dot(simd_cross(b - a, p - a), n) >= 0 && simd_dot(simd_cross(c - b, p - b), n) >= 0
+            && simd_dot(simd_cross(a - c, p - c), n) >= 0
+        {
+            return abs(simd_dot(p - a, n)) / sqrt(area2)
+        }
+        func edge(_ x: V, _ y: V) -> Double {
+            let t = simd_dot(p - x, y - x) / max(1e-32, simd_length_squared(y - x))
+            return simd_distance(p, x + (y - x) * min(1, max(0, t)))
+        }
+        return min(edge(a, b), edge(b, c), edge(c, a))
+    }
+
+    private static func segmentTriangle(_ x: V, _ y: V, _ a: V, _ b: V, _ c: V) -> Double {
+        if x == y { return pointTriangle(x, a, b, c) }
+        var lo = 0.0
+        var hi = 1.0
+        for _ in 0..<48 {
+            let d = (hi - lo) / 3
+            let left = pointTriangle(x + (y - x) * (lo + d), a, b, c)
+            let right = pointTriangle(x + (y - x) * (hi - d), a, b, c)
+            if left < right { hi -= d } else { lo += d }
+        }
+        return pointTriangle(x + (y - x) * ((lo + hi) * 0.5), a, b, c)
     }
 }
 

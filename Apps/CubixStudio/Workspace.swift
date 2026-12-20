@@ -28,6 +28,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
     @Published var buildViews = [Viewpoint]()
     @Published var example = false
     private var previousSelection: UUID?
+    @Published var placementNotice: String?
     var stageClickCount = 0
     var buildOrbit: OrbitCamera?
     private var savedGoal: Data?
@@ -78,7 +79,12 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
 
     func perform(_ action: () throws -> Void) {
         guard !world.running, !loading else { return }
-        do { try action() } catch { world.issue = String(describing: error) }
+        do { try action() }
+        catch let conflict as StartGeometry.Conflict {
+            placementNotice = conflict.description
+            world.status = "Position unchanged"
+        }
+        catch { world.issue = StartGeometry.message(error) }
     }
 
     func template() {
@@ -108,7 +114,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
                     ? try SceneEditor.importRobot(at: world.library.arm) : try await robot.load()
                 try editor.addRobot(asset, name: robot.name, catalogSource: robot.assets?.upstreamModel)
                 catalog.remember(robot)
-            } catch { world.issue = String(describing: error) }
+            } catch { world.issue = StartGeometry.message(error) }
         }
     }
     func importRobot() {
@@ -219,7 +225,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
 
     func refresh() {
         guard !world.running, let location else { return }
-        do { records = try index.records(in: location) } catch { world.issue = String(describing: error) }
+        do { records = try index.records(in: location) } catch { world.issue = StartGeometry.message(error) }
     }
     func remember(_ url: URL) throws {
         recent = [url] + recent.filter { $0.path != url.path }.prefix(9)
@@ -338,7 +344,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             }
             return true
         } catch {
-            world.issue = String(describing: error)
+            world.issue = StartGeometry.message(error)
             return false
         }
     }
@@ -384,6 +390,7 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     func reset(_ root: URL?, _ manifest: WorkspaceIndex) throws {
+        placementNotice = nil
         previewOff()
         if let root, let id = manifest.active {
             let scene = WorkspaceIndex.scene(id, in: root)
@@ -528,7 +535,17 @@ final class Workspace: NSObject, ObservableObject, NSWindowDelegate {
             case "typing": checkTyping(window)
             case "ui": exerciseUI(window)
             case "tour", "quick": exerciseMotion(command)
-            case "warning", "screen", "evaluate", "empty","layoutScreen","cameraUI","prop","goalUI": capture(window, name: command)
+            case "rimFeedback":
+                Task { @MainActor in
+                    try? await Task.sleep(for:.seconds(0.75))
+                    let before = self.editor.scene.entities.map(\.position)
+                    self.perform { try self.tryRimClick() }
+                    guard self.world.status == "Position unchanged",
+                          self.placementNotice?.contains("Position unchanged. Cube intersects Bowl.") == true,
+                          before == self.editor.scene.entities.map(\.position) else { return }
+                    self.capture(window,name:command,delay:0.6)
+                }
+            case "cavity", "warning", "screen", "evaluate", "empty","layoutScreen","cameraUI","prop","goalUI": capture(window, name: command)
             default: break
             }
         }

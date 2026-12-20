@@ -110,7 +110,10 @@ adapt(
         "private func replaceScene(_ changed: EditorScene, frameContents: Bool = false) throws {",
         """private func replaceScene(_ changed: EditorScene, frameContents: Bool = false, restoring: Bool = false) throws {
         #if NATIVE
-        if !restoring && changed.entities.count >= scene.entities.count { try StartGeometry.validate(changed) }
+        if !restoring && changed.entities.count >= scene.entities.count {
+            let moved = changed.entities.count > scene.entities.count ? changed.entities.last?.id : selectedID
+            try StartGeometry.validateEdit(changed, moved: moved)
+        }
         #endif""",
     ),
     (
@@ -121,7 +124,7 @@ adapt(
     (
         "        var updated = poses",
         """        #if NATIVE
-        try StartGeometry.validate(changed)
+        try StartGeometry.validateEdit(changed, moved: selectedID)
         #endif
         var updated = poses""",
     ),
@@ -133,9 +136,24 @@ adapt(
             #endif""",
     ),
     (
+        "        let content = try SimulationContent.description(scene.description)",
+        """        let content = try SimulationContent.description(scene.description) { compiled in
+            self.principal = compiled.principalRotation
+            return nil
+        }""",
+    ),
+    (
         "    private var poses: [Transform] = []",
         """    private var poses: [Transform] = []
     // Fast editor placement only updates these poses, not the paused solver.
+    private var principal: [simd_quatf] = []
+    var diagnosticPoses: [Transform] {
+        let current = displayedPoses
+        guard current.count == principal.count else { return [] }
+        return current.indices.map { i in
+            Transform(position: current[i].position, rotation: (current[i].rotation * principal[i].inverse).normalized)
+        }
+    }
     var bodySlots: [Int] { editPlayer?.session.content.solverBodyOfDescriptionBody ?? [] }
     var displayedPoses: [Transform] {
         preview == nil ? poses : (stage.player.renderScene.shownPoses?.poses() ?? poses)

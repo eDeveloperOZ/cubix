@@ -107,6 +107,9 @@ extension Workspace {
         case "cameras":
             try verifyCameras()
             return true
+        case "templatePlacements","cavity","rimFeedback":
+            try checkTemplatePlacements(command)
+            return command == "templatePlacements"
         case "starts":
             try verifyStart()
             return true
@@ -121,8 +124,8 @@ extension Workspace {
                 do {
                     try inspect(record,currentLayout:current)
                     throw RuntimeError.invalid("Invalid replay")
-                } catch let error as ViewerError {
-                    try check(StartGeometry.message(error).contains("intersects"),"Unexpected archive error")
+                } catch let error as StartGeometry.Conflict {
+                    try check(error.description.contains("intersects"),"Unexpected archive error")
                 }
             }
             repairCopy(record)

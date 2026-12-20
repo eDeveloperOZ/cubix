@@ -173,10 +173,10 @@ extension Workspace {
         try load(original)
         try check(editor.startIssue != nil, "silent load")
         try check(
-            StartGeometry.previewWarning(editor.scene, slots: editor.bodySlots, displayed: editor.displayedPoses)
+            StartGeometry.previewWarning(editor.scene, slots: editor.bodySlots, displayed: editor.diagnosticPoses)
                 != nil, "visual overlap")
         try check(
-            StartGeometry.previewWarning(editor.scene, slots: [], displayed: editor.displayedPoses) == nil,
+            StartGeometry.previewWarning(editor.scene, slots: [], displayed: editor.diagnosticPoses) == nil,
             "partial slots")
         try blocked("preview") { try editor.togglePreview() }
         try blocked("begin") { try world.begin() }
@@ -190,6 +190,8 @@ extension Workspace {
         editor.select(arm.id)
         try editor.configureSelection(position: arm.position, rotation: .zero, fixed: true, size: nil)
         try check(editor.startIssue == nil, "repair")
+        try check(StartGeometry.previewWarning(editor.scene, slots: editor.bodySlots,
+            displayed: editor.diagnosticPoses) == nil, "repair left a stale visual warning")
         editor.select(cube.id)
         try editor.duplicateObject()
         try check(editor.scene.entities.count == 5 && editor.startIssue == nil, "duplicate")

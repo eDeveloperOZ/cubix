@@ -102,7 +102,7 @@ extension Workspace {
         }
         func assertPose(_ flag: Bool, _ what: String) throws { if !flag { throw ViewerError.load(what) } }
         func reject(_ what: String, _ method: () throws -> Void) throws {
-            do { try method() } catch let error as ViewerError {
+            do { try method() } catch let error as StartGeometry.Conflict {
                 guard String(describing: error).contains("intersects") else { throw error }
                 print("Rejected", what, error)
                 return

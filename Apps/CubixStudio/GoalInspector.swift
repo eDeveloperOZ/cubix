@@ -43,7 +43,10 @@ struct PoseInspector: View {
             try w.editProp(item.id, pose: pose)
             pending = false
             failure = nil
-        } catch { failure = String(describing: error) }
+        } catch {
+            failure = StartGeometry.message(error)
+            w.status = "Position unchanged"
+        }
     }
     private func applyFields() {
         apply { pose in

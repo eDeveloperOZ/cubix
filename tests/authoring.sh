@@ -21,6 +21,6 @@ for mode in "$@"; do
     case "$mode" in
         templateClick|emptyClick) test -s "$dir/click-ok" && test -s "$dir/templateClick.png" || exit 1 ;;
         typing) test -s "$dir/typed-ok" ;;
-        prop|goalUI|cameraUI) test -s "$dir/$mode.png" ;;
+        cavity|rimFeedback|prop|goalUI|cameraUI) test -s "$dir/$mode.png" ;;
     esac
 done

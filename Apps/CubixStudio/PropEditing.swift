@@ -53,7 +53,7 @@ extension World {
             editor.select(id)
             try editor.configureSelection(
                 position: next.position, rotation: next.rotationDegrees, fixed: next.fixedBase, size: next.boxSize)
-            status = "\(item.name) positioned in world coordinates"
+            status = "Positions use world coordinates"
         }
     }
 

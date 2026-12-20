@@ -370,7 +370,10 @@ final class World: ObservableObject {
         showingGoal = goal
         let sim = try SimulationSession(content: content, backend: .metal)
         #if NATIVE
-        if !goal { try StartGeometry.checkReset(layout, sim) }
+        if !goal {
+            guard let model else { throw ViewerError.load("Missing reset model") }
+            try StartGeometry.checkReset(layout, sim, model)
+        }
         #endif
         let view = try ViewerStage.session(sim, of: content, playing: false, drawsCollision: false)
         guard let controller = content.controller as? BatchDriver, sim.worlds == count else {

@@ -158,7 +158,7 @@ extension SceneEntity {
 
 enum AuthoringGeometry {
     static func validate(_ item: SceneEntity, in scene: EditorScene) throws {
-        try StartGeometry.validate(scene, replacing: item)
+        try StartGeometry.validateEdit(scene, replacing: item)
     }
 
     static func destination(_ point: SIMD3<Double>, on surface: SceneEntity?) throws -> SIMD3<Double> {

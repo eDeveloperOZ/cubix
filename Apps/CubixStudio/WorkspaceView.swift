@@ -97,7 +97,14 @@ struct WorkspaceView: View {
         .tint(mode.tint)
         .onPreferenceChange(UnappliedTransformPreference.self) { desk.pendingFields = $0 }
         .onChange(of:w.goalSelection) { _, value in if value != nil { showRight = true } }
-        .onChange(of: editor.selectedID) { _, selection in if selection != nil { showRight = true } }
+        .onChange(of: editor.selectedID) { _, selection in
+            desk.placementNotice = nil
+            if selection != nil { showRight = true }
+        }
+        .onChange(of: editor.scene.entities.map(\.placement)) { _, _ in desk.placementNotice = nil }
+        .onChange(of: editor.error) { _, message in
+            if message != nil && w.mode == "Build" { w.status = "Check the selected item" }
+        }
         .onChange(of: desk.documentID) { _, _ in
             welcome = true
             example = false
@@ -108,6 +115,7 @@ struct WorkspaceView: View {
             if editing && !w.showingGoal { desk.perform { try w.showTarget(true) } }
         }
         .onChange(of: w.mode) { _, mode in
+            desk.placementNotice = nil
             showRight = true
             if mode == "Evaluate" { showLeft = true }
             desk.refresh()
@@ -227,7 +235,11 @@ struct WorkspaceView: View {
 
     var footer: some View {
         HStack(spacing: 12) {
-            Text("Cubix Studio " + (Bundle.main.infoDictionary?["CubixRelease"] as? String ?? "")).fontWeight(.semibold)
+            let info = Bundle.main.infoDictionary
+            let release = info?["CubixRelease"] as? String ?? ""
+            let build = info?["CFBundleVersion"] as? String ?? "?"
+            Text("Cubix Studio \(release) · Build \(build)")
+                .fontWeight(.semibold).fixedSize().layoutPriority(2)
             if !editor.scene.contactSummary.isEmpty {
                 Text(editor.scene.contactSummary).foregroundStyle(Color.detail)
                     .help("Saved collision geometry. Stock legacy assets use 4 arm shapes and 3.4 mm walls. Updated assets use 20 and 3.8 mm. Opening a scene keeps its geometry.")
@@ -460,7 +472,17 @@ struct WorkspaceView: View {
                 if mode == .build { BuildObserver(desk:desk,editor:editor,w:w) }
             }.controlSize(.small)
             Divider()
-            if mode == .build, let warning = edit ? editor.startIssue : playWarning {
+            if let notice = desk.placementNotice {
+                HStack(alignment: .top) {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Dismiss", systemImage: "xmark") { desk.placementNotice = nil }
+                        .labelStyle(.iconOnly).buttonStyle(.plain)
+                }
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.orange)
+                .padding(12).background(Color.orange.opacity(0.12))
+            } else if mode == .build, let warning = edit ? editor.startIssue : playWarning {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(edit ? "Start blocked" : "Play · visual overlap").bold()
@@ -490,6 +512,7 @@ struct WorkspaceView: View {
                                 desk.perform {
                                     try desk.checkFields()
                                     desk.cameraSelection = nil
+                                    desk.placementNotice = nil
                                     desk.stageClickCount += 1
                                     try w.clickProp(ray)
                                 }
@@ -540,7 +563,7 @@ struct WorkspaceView: View {
                             playWarning = nil
                             while !Task.isCancelled, editor.preview != nil {
                                 playWarning = StartGeometry.previewWarning(
-                                    editor.scene, slots: editor.bodySlots, displayed: editor.displayedPoses)
+                                    editor.scene, slots: editor.bodySlots, displayed: editor.diagnosticPoses)
                                 try? await Task.sleep(for: .milliseconds(250))
                             }
                         }
