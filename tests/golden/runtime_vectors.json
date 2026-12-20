@@ -974,5 +974,176 @@
       15,
       19
     ]
+  },
+  "rgb_frame": {
+    "seed": 1337,
+    "sample_indices": [
+      0,
+      1,
+      2,
+      123,
+      500,
+      3210,
+      7777,
+      10797,
+      10798,
+      10799
+    ],
+    "expected_bytes": [
+      125,
+      136,
+      148,
+      132,
+      139,
+      130,
+      135,
+      134,
+      137,
+      130
+    ]
+  },
+  "placement_plan": {
+    "train_count": 6,
+    "recovery_count": 2,
+    "held_out_count": 4,
+    "seed": 42,
+    "container": "tray",
+    "cube_half_range_mm": [
+      10.0,
+      10.0
+    ],
+    "bin_half_range_mm": [
+      4.0,
+      4.0
+    ],
+    "min_separation_mm": 2.0,
+    "train": [
+      {
+        "id": "train_000",
+        "cubeXMM": 216.0,
+        "cubeYMM": -54.5,
+        "binXMM": 217.5,
+        "binYMM": 76.0,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "train_001",
+        "cubeXMM": 220.0,
+        "cubeYMM": -49.0,
+        "binXMM": 219.0,
+        "binYMM": 78.0,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "train_002",
+        "cubeXMM": 220.5,
+        "cubeYMM": -52.0,
+        "binXMM": 214.5,
+        "binYMM": 71.5,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "train_003",
+        "cubeXMM": 208.0,
+        "cubeYMM": -42.5,
+        "binXMM": 217.0,
+        "binYMM": 78.5,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "recovery_004",
+        "cubeXMM": 211.5,
+        "cubeYMM": -48.5,
+        "binXMM": 215.0,
+        "binYMM": 72.5,
+        "recovery": true,
+        "perturbStart": 16,
+        "perturbDuration": 14,
+        "perturbRad": [
+          -0.030039971694350243,
+          0.015283259563148022,
+          -0.005656327120959759,
+          0.02994103729724884,
+          0.016021208837628365,
+          0.0
+        ]
+      },
+      {
+        "id": "recovery_005",
+        "cubeXMM": 211.0,
+        "cubeYMM": -39.5,
+        "binXMM": 217.5,
+        "binYMM": 74.0,
+        "recovery": true,
+        "perturbStart": 21,
+        "perturbDuration": 16,
+        "perturbRad": [
+          -0.03962722793221474,
+          -0.027008261531591415,
+          -0.04433739557862282,
+          0.025823194533586502,
+          0.013188068754971027,
+          0.0
+        ]
+      }
+    ],
+    "held_out": [
+      {
+        "id": "heldout_000",
+        "cubeXMM": 220.5,
+        "cubeYMM": -47.0,
+        "binXMM": 218.0,
+        "binYMM": 76.5,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "heldout_001",
+        "cubeXMM": 207.0,
+        "cubeYMM": -36.5,
+        "binXMM": 217.0,
+        "binYMM": 77.5,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "heldout_002",
+        "cubeXMM": 207.5,
+        "cubeYMM": -47.0,
+        "binXMM": 214.0,
+        "binYMM": 78.5,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      },
+      {
+        "id": "heldout_003",
+        "cubeXMM": 218.0,
+        "cubeYMM": -39.5,
+        "binXMM": 214.5,
+        "binYMM": 73.0,
+        "recovery": false,
+        "perturbStart": 0,
+        "perturbDuration": 0,
+        "perturbRad": []
+      }
+    ]
   }
 }

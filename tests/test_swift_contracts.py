@@ -51,3 +51,25 @@ def test_viewer_native_conditionals_are_balanced():
                 depth -= 1
                 assert depth >= 0, f"Unmatched #endif in {path.name}"
         assert depth == 0, f"Unclosed #if in {path.name}"
+
+
+def test_visual_act_and_benchmark_contracts():
+    visual_act = (ROOT / "Sources/CubixLearning/VisualACT.swift").read_text()
+    policies = (ROOT / "Sources/CubixLearning/Policies.swift").read_text()
+    sensor = (ROOT / "Sources/CubixRuntime/Sensor.swift").read_text()
+    split = (ROOT / "Sources/CubixRuntime/PlacementSplit.swift").read_text()
+    checks = (ROOT / "Apps/CubixStudio/WorkspaceChecks.swift").read_text()
+    bench = (ROOT / "Apps/CubixStudio/VisualBenchmarkChecks.swift").read_text()
+
+    assert "struct RGBFrame" in sensor
+    assert "struct PlacementBenchmarkPlan" in split
+    assert 'metadata["architecture"] == "ACT-v2"' in visual_act
+    assert "MLX.conv2d(" in visual_act and "MLX.softmax(" in visual_act
+    assert "VisualACTRuntime" in policies and '"ACT-v2"' in policies
+    assert 'case "visualBenchmark":' in checks
+    assert "func runVisualBenchmark()" in bench
+    # Preserve ACT-v1 and Codex's frozen ACT grid intact
+    assert (ROOT / "Sources/CubixLearning/ACT.swift").is_file()
+    assert (ROOT / "Apps/CubixStudio/ACTGridChecks.swift").is_file()
+    assert (ROOT / "tests/act-grid.sh").is_file()
+

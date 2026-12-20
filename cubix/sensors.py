@@ -83,6 +83,25 @@ class RGBGridSensor:
         return rgb.reshape(18, 20, 32, 20, 3).mean(axis=(1, 3), dtype=np.float32).reshape(-1) / np.float32(255.0)
 
 
+class RGBFrameSensor:
+    """Exact 8x8 box-averaged RGB8 sensor (640x360 BGRA8 top-first -> 45x80x3 UInt8 HWC).
+
+    Uses integer floor division (`sum >> 6`) for bit-for-bit parity with `CubixRuntime.RGBFrame`.
+    """
+
+    height = 45
+    width = 80
+    byte_count = height * width * 3
+
+    def observe(self, bgra: np.ndarray) -> np.ndarray:
+        arr = np.asarray(bgra, dtype=np.uint8)
+        if arr.shape != (360, 640, 4):
+            raise ValueError("Expected 360x640x4 BGRA8 frame")
+        rgb = arr[:, :, 2::-1].astype(np.uint32)
+        blocks = rgb.reshape(self.height, 8, self.width, 8, 3)
+        return (blocks.sum(axis=(1, 3)) >> 6).astype(np.uint8)
+
+
 class DepthGridSensor:
     """20x20 mean-pooled normalized depth sensor matching `CubixRuntime.DepthGrid`."""
 

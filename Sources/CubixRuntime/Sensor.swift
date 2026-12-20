@@ -187,3 +187,42 @@ public struct MultiCameraObservation: Equatable {
     }
 }
 
+/// Exact 8x8 box-averaged RGB8 frame (640x360 BGRA8 top-first -> 45x80x3 UInt8 HWC).
+/// Uses integer floor division (`sum >> 6`) for bit-for-bit Swift/Python parity
+/// and 4x smaller RAM/disk footprint on unified-memory Apple silicon hosts.
+public struct RGBFrame {
+    public static let height = 45
+    public static let width = 80
+    public static let byteCount = height * width * 3
+    private var bytes = [UInt8](repeating: 0, count: byteCount)
+
+    public init() {}
+
+    public mutating func observe(bgra: [UInt8], stride: Int) throws -> [UInt8] {
+        guard stride >= 2560, bgra.count / stride == 360, bgra.count % stride == 0 else {
+            throw RuntimeError.invalid("640x360 BGRA")
+        }
+        for row in 0..<Self.height {
+            for col in 0..<Self.width {
+                var r = 0
+                var g = 0
+                var b = 0
+                for y in 0..<8 {
+                    var offset = (row * 8 + y) * stride + col * 32
+                    for _ in 0..<8 {
+                        b += Int(bgra[offset])
+                        g += Int(bgra[offset + 1])
+                        r += Int(bgra[offset + 2])
+                        offset += 4
+                    }
+                }
+                let idx = (row * Self.width + col) * 3
+                bytes[idx] = UInt8(r >> 6)
+                bytes[idx + 1] = UInt8(g >> 6)
+                bytes[idx + 2] = UInt8(b >> 6)
+            }
+        }
+        return bytes
+    }
+}
+

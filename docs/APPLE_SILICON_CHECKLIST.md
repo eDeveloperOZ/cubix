@@ -176,6 +176,40 @@ environment with SciPy and the tabletop scene available.
 VECLIB_MAXIMUM_THREADS=1 .venv/bin/python tests/act_grid.py report runs/act-grid.XXXXXX
 ```
 
+### 5e. Controlled multi-camera Spatial Softmax ACT benchmark (`ACT-v2`)
+
+Keep the existing `ACT-v1` baseline (`tests/act-grid.sh`) untouched. The controlled benchmark
+collects verified diverse and recovery demonstrations across varied cube and container
+positions, freezes all trained models with SHA-256 digests, and evaluates six conditions
+(`baseline_act_v1`, `joints_only`, `wrist_cnn`, `multicam_cnn`, `wrist_cnn_shuffled`,
+`multicam_cnn_shuffled`) on identical strictly held-out test layouts (`>= 2.0 mm` disjoint
+from every training position).
+
+Run a fast end-to-end smoke pass first (~24 demos, 10 held-out layouts):
+
+```bash
+export CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app"
+./tests/visual-benchmark.sh --preset quick --container tray
+```
+
+Then run the full controlled benchmark (100 diverse + 25 recovery demos, 25 strictly held-out
+layouts, varied cube ±10 mm and container ±6 mm) on both `tray` and `bowl`:
+
+```bash
+./tests/visual-benchmark.sh --preset full --container tray
+./tests/visual-benchmark.sh --preset full --container bowl
+```
+
+Each run writes `benchmark_plan.json`, `collection_summary.json`, `models/*.sha256`,
+`benchmark_scores.csv`, `benchmark_summary.json` and `benchmark_report.md` inside a disposable
+`runs/visual-benchmark.XXXXXX` folder. To re-verify SHA-256 digests, 15-frame placement
+scores, NumPy/Swift forward-pass parity, and pinch-XY spatial tracking slopes offline without
+Metal:
+
+```bash
+VECLIB_MAXIMUM_THREADS=1 .venv/bin/python tests/visual_benchmark.py report runs/visual-benchmark.XXXXXX
+```
+
 ## 6. Recording hardware results
 
 Once steps 1–5 pass on Apple silicon, record the hardware model, macOS/Swift version, exact

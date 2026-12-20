@@ -62,3 +62,27 @@ def test_golden_parity_matches_python_reference():
     assert list(manifest.train) == sp["train"]
     assert list(manifest.validation) == sp["validation"]
     assert list(manifest.held_out) == sp["held_out"]
+
+    from cubix.placement_benchmark import generate_benchmark_plan
+    from cubix.sensors import RGBFrameSensor
+
+    rf = doc["rgb_frame"]
+    rng = np.random.default_rng([rf["seed"], 0])
+    raw = np.fromiter((min(255, int(float(rng.uniform()) * 256.0)) for _ in range(360 * 2560)), dtype=np.uint8)
+    frame_flat = RGBFrameSensor().observe(raw.reshape(360, 640, 4)).reshape(-1)
+    assert [int(frame_flat[i]) for i in rf["sample_indices"]] == rf["expected_bytes"]
+
+    pp = doc["placement_plan"]
+    plan = generate_benchmark_plan(
+        train_count=pp["train_count"],
+        recovery_count=pp["recovery_count"],
+        held_out_count=pp["held_out_count"],
+        seed=pp["seed"],
+        container=pp["container"],
+        cube_half_range_mm=tuple(pp["cube_half_range_mm"]),
+        bin_half_range_mm=tuple(pp["bin_half_range_mm"]),
+        min_separation_mm=pp["min_separation_mm"],
+    )
+    assert plan["heldOut"] == pp["held_out"]
+    assert plan["train"] == pp["train"]
+

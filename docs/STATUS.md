@@ -4,6 +4,37 @@ Keep this file short. Replace the current result and next experiment when they c
 Git records the history. Include the date, hardware, command, acceptance criteria,
 observed results and any unverified boundary.
 
+## 2026-12-20 · Spatial Softmax multi-camera ACT-v2 & controlled benchmark (`feat/full-stack-maturity`)
+
+Builds on the preserved `ACT-v1` baseline and frozen transfer grid (`tests/act-grid.sh`) to address
+single-demo covariate shift and limited spatial sensitivity:
+
+- **High-resolution sensor & disjoint splits (`CubixRuntime` + Python):** Added `RGBFrame` /
+  `RGBFrameSensor` (exact 8 × 8 integer box average `45 × 80 × 3` `UInt8`) and
+  `PlacementBenchmarkPlan` / `generate_benchmark_plan` enforcing strict coordinate separation
+  (`>= 2.0 mm`) between training (nominal + recovery) and held-out layouts via `ResetStream`.
+- **Spatial Softmax 2D CNN multi-camera `ACT-v2` (`Sources/CubixLearning/VisualACT.swift` +
+  `cubix/visual_act.py`):** Per-camera 3-layer NHWC Conv2D + Spatial Softmax (64 expected `(x, y)`
+  keypoints per camera) fused with `[q, q_vel]` and a 3-layer residual action-chunk decoder
+  (`chunkSize = 12`, `ensembleDecay = 0.05`, cosine LR decay, mild proprioception/color jitter).
+  `LearnedPolicy` supports `ACT-v2` alongside untouched `ACT-v1`.
+- **Automated diverse + recovery collection & 6-condition benchmark (`Apps/CubixStudio/VisualBenchmarkChecks.swift`,
+  `tests/visual_benchmark.py`, `tests/visual-benchmark.sh`):** Collects physically verified
+  Pick & Place demonstrations across varied cube and receptacle poses including approach-phase
+  perturbation-recovery trajectories (filtered by 15-frame `Objective.placement`), freezes
+  `baseline_act_v1`, `joints_only`, `wrist_cnn` and `multicam_cnn` checkpoints with SHA-256
+  digests, and evaluates all six conditions (including `wrist_cnn_shuffled` and
+  `multicam_cnn_shuffled`) on identical strictly held-out layouts with independent NumPy
+  forward-pass parity and pinch-XY spatial tracking regression.
+- **Verified on Linux (`ubuntu-24.04` + Python 3.12):** `python -m pytest -q` (134 passed,
+  including golden parity, Spatial Softmax, `ACT-v2`, disjoint split and synthetic end-to-end
+  benchmark report), `python3 -c "import cubix"`, `bash -n tests/visual-benchmark.sh`, and
+  `python3 tests/public_tree.py`.
+- **Pending on Apple silicon M1:** `./scripts/check-swift.sh`, `./scripts/build-runtime.sh`,
+  `./scripts/build-app.sh`, and GPU-locked [Section 5e](APPLE_SILICON_CHECKLIST.md#5e-controlled-multi-camera-spatial-softmax-act-benchmark-act-v2)
+  runs (`./tests/visual-benchmark.sh --preset quick --container tray`, then `--preset full` on
+  `tray` and `bowl`).
+
 ## 2026-12-20 · Full-stack maturity (`feat/full-stack-maturity`)
 
 Branch `feat/full-stack-maturity` adds relative/contact/multi-stage manipulation

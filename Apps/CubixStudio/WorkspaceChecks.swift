@@ -46,6 +46,9 @@ extension Workspace {
         case "actGrid":
             try runFrozenGrid()
             return true
+        case "visualBenchmark":
+            try runVisualBenchmark()
+            return true
         case "layout", "layoutScreen":
             try load(project)
             guard let bowl = editor.scene.entities.first(where: { $0.receptacle }) else {

@@ -77,12 +77,36 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--golden" {
             let validation_ratio, held_out_ratio: Double
             let train, validation, held_out: [Int]
         }
+        struct RGBFrameCase: Decodable {
+            let seed: UInt32
+            let sample_indices: [Int]
+            let expected_bytes: [UInt8]
+        }
+        struct PlacementPlanCase: Decodable {
+            struct LayoutRow: Decodable {
+                let id: String
+                let cubeXMM, cubeYMM, binXMM, binYMM: Double
+                let recovery: Bool
+                let perturbStart, perturbDuration: Int
+                let perturbRad: [Float]
+            }
+            let train_count, recovery_count, held_out_count: Int
+            let seed: UInt32
+            let container: String
+            let cube_half_range_mm: [Double]
+            let bin_half_range_mm: [Double]
+            let min_separation_mm: Double
+            let train: [LayoutRow]
+            let held_out: [LayoutRow]
+        }
         let reset_streams: [ResetCase]
         let action_chunking: ChunkCase
         let relative_poses: RelativeCase
         let multi_stage: StageCase
         let lifecycle: LifecycleCase
         let split_manifest: SplitCase
+        let rgb_frame: RGBFrameCase?
+        let placement_plan: PlacementPlanCase?
     }
 
     let url = URL(fileURLWithPath: CommandLine.arguments[2])
@@ -151,7 +175,51 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--golden" {
     precondition(split.validation == fixture.split_manifest.validation, "Split validation mismatch")
     precondition(split.heldOut == fixture.split_manifest.held_out, "Split heldOut mismatch")
 
-    print("Golden parity verified across ResetStream, ActionChunkBuffer, Manipulation, Lifecycle and SplitManifest")
+    if let rgbCase = fixture.rgb_frame {
+        var bgra = [UInt8](repeating: 0, count: 360 * 2560)
+        var rng = ResetStream(seed: rgbCase.seed, round: 0)
+        for i in bgra.indices {
+            bgra[i] = UInt8(min(255, Int(rng.uniform() * 256.0)))
+        }
+        var frameSensor = RGBFrame()
+        let out = try frameSensor.observe(bgra: bgra, stride: 2560)
+        precondition(out.count == RGBFrame.byteCount, "RGBFrame byteCount mismatch")
+        let sampled = rgbCase.sample_indices.map { out[$0] }
+        precondition(sampled == rgbCase.expected_bytes, "RGBFrame golden parity mismatch")
+    }
+
+    if let planCase = fixture.placement_plan {
+        let generated = try PlacementBenchmarkPlan.generate(
+            trainCount: planCase.train_count,
+            recoveryCount: planCase.recovery_count,
+            heldOutCount: planCase.held_out_count,
+            seed: planCase.seed,
+            container: planCase.container,
+            cubeHalfRangeMM: (planCase.cube_half_range_mm[0], planCase.cube_half_range_mm[1]),
+            binHalfRangeMM: (planCase.bin_half_range_mm[0], planCase.bin_half_range_mm[1]),
+            minSeparationMM: planCase.min_separation_mm)
+        precondition(generated.train.count == planCase.train.count, "PlacementPlan train count mismatch")
+        precondition(generated.heldOut.count == planCase.held_out.count, "PlacementPlan heldOut count mismatch")
+        for (a, b) in zip(generated.heldOut, planCase.held_out) {
+            precondition(
+                a.id == b.id && a.cubeXMM == b.cubeXMM && a.cubeYMM == b.cubeYMM
+                    && a.binXMM == b.binXMM && a.binYMM == b.binYMM,
+                "PlacementPlan heldOut mismatch: \(a.id)")
+        }
+        for (a, b) in zip(generated.train, planCase.train) {
+            precondition(
+                a.id == b.id && a.cubeXMM == b.cubeXMM && a.cubeYMM == b.cubeYMM
+                    && a.binXMM == b.binXMM && a.binYMM == b.binYMM
+                    && a.recovery == b.recovery && a.perturbStart == b.perturbStart
+                    && a.perturbDuration == b.perturbDuration && a.perturbRad.count == b.perturbRad.count,
+                "PlacementPlan train mismatch: \(a.id)")
+            for (pa, pb) in zip(a.perturbRad, b.perturbRad) {
+                precondition(abs(pa - pb) < 1e-6, "PlacementPlan recovery rad mismatch")
+            }
+        }
+    }
+
+    print("Golden parity verified across ResetStream, ActionChunkBuffer, Manipulation, Lifecycle, SplitManifest, RGBFrame and PlacementBenchmarkPlan")
     exit(0)
 }
 
@@ -287,3 +355,22 @@ if CommandLine.arguments.count == 2 {
 let merged = try mergeRollouts([[[0], [1], [3], [4]], [[2], [5]]], horizon: 2)
 precondition(merged == [[0], [1], [2], [3], [4], [5]])
 print("Time-major training order passed")
+
+var frameSensor = RGBFrame()
+let frameBytes = try frameSensor.observe(bgra: pixels, stride: 2600)
+precondition(frameBytes.count == RGBFrame.byteCount)
+precondition(frameBytes[0] == 3 && frameBytes[1] == 0 && frameBytes.last == 3)
+let benchPlan = try PlacementBenchmarkPlan.generate(
+    trainCount: 12, recoveryCount: 4, heldOutCount: 6, seed: 42, container: "tray",
+    cubeHalfRangeMM: (10, 10), binHalfRangeMM: (4, 4), minSeparationMM: 2.0)
+try benchPlan.validate()
+precondition(benchPlan.train.filter(\.recovery).count == 4 && benchPlan.heldOut.count == 6)
+do {
+    _ = try PlacementBenchmarkPlan(
+        seed: 42, container: "tray", minSeparationMM: 2.0,
+        train: [PlacementLayout(id: "t0", cubeXMM: 215, cubeYMM: -46, binXMM: 215, binYMM: 75)],
+        heldOut: [PlacementLayout(id: "h0", cubeXMM: 216, cubeYMM: -46, binXMM: 215, binYMM: 75)])
+    preconditionFailure("overlapping placement plan accepted")
+} catch RuntimeError.invalid {}
+print("RGBFrame and PlacementBenchmarkPlan passed")
+

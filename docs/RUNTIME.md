@@ -54,13 +54,18 @@ let scores = try Objective.joints(goals: [[0.2], [0.2]], tolerance: 0.05)
 - `WorldLifecycle` (`Sources/CubixRuntime/Lifecycle.swift`) tracks per-world
   termination, truncation and `resetMask` across vectorized batches, matching
   `cubix.env.WorldLifecycle`.
-- `ObservationSchema`, `SensorChannel`, `DepthGrid` and
+- `ObservationSchema`, `SensorChannel`, `DepthGrid`, `RGBFrame` and
   `MultiCameraObservation` (`Sources/CubixRuntime/Sensor.swift`) define
-  versioned multi-sensor contracts matching `cubix.sensors`.
-- `SplitManifest`, `ConditionMetrics` and `EvaluationReport`
-  (`Sources/CubixRuntime/Evaluation.swift`) freeze disjoint train/validation/
-  held-out splits via `ResetStream` and publish explicit denominators, matching
-  `cubix.evaluate`. Cross-language parity is checked via
+  versioned multi-sensor contracts matching `cubix.sensors`. `RGBFrame`
+  produces 45 × 80 × 3 `UInt8` HWC frames via exact 8 × 8 integer box averaging
+  (`sum >> 6`) for bit-for-bit Swift/Python parity and compact unified-memory
+  storage.
+- `SplitManifest`, `ConditionMetrics`, `EvaluationReport`
+  (`Sources/CubixRuntime/Evaluation.swift`), `PlacementLayout` and
+  `PlacementBenchmarkPlan` (`Sources/CubixRuntime/PlacementSplit.swift`) freeze
+  strictly disjoint train, recovery and held-out splits via `ResetStream` and
+  publish explicit denominators, matching `cubix.evaluate` and
+  `cubix.placement_benchmark`. Cross-language parity is checked via
   `swift run -c release RuntimeChecks --golden tests/golden/runtime_vectors.json`.
 
 ## Headless integration
@@ -135,7 +140,8 @@ binary stability guarantee. Keep SwiftUI changes at the `World` boundary.
   another job or replacing its project. Keep one owner of each experiment.
 - The viewer owns preview and stepping. `JointDriver` and `SteelEnvironment`
   share the action convention. `LearnedPolicy` supports `Imitation`, `RL`,
-  `PPO` (`PPO-v1`), `RGB`, `ACT` (`ACT-v1`), `Trajectory` and `Placement`.
+  `PPO` (`PPO-v1`), `RGB`, `ACT` (`ACT-v1` and multi-camera Spatial Softmax CNN
+  `ACT-v2`), `Trajectory` and `Placement`.
   For additional models extend `LearnedPolicy`, add a distinct method name,
   validate shapes and version metadata, and add recorded predictions and a
   closed-loop test. Keep checkpoint I/O at job boundaries. Use

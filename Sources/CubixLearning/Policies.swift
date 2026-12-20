@@ -26,8 +26,10 @@ struct Network {
 struct LearnedPolicy {
     let weights: Weights
     let camera: String?
+    let cameras: [String]
     let net: Network
     let act: ACTRuntime?
+    let visualACT: VisualACTRuntime?
     let width: Int
     let kind: String
 
@@ -43,12 +45,23 @@ struct LearnedPolicy {
         width = joints
         camera = metadata["camera"]
         weights = w
-        if kind == "ACT" {
-            act = try ACTRuntime(weights: w, metadata: metadata, joints: joints)
+        if kind == "ACT" || kind == "ACTv2" {
+            if metadata["architecture"] == "ACT-v2" || kind == "ACTv2" {
+                let runtime = try VisualACTRuntime(weights: w, metadata: metadata, joints: joints)
+                visualACT = runtime
+                act = nil
+                cameras = runtime.cameras
+            } else {
+                act = try ACTRuntime(weights: w, metadata: metadata, joints: joints)
+                visualACT = nil
+                cameras = camera.map { [$0] } ?? []
+            }
             net = Network(parameters: [])
             return
         }
         act = nil
+        visualACT = nil
+        cameras = camera.map { [$0] } ?? []
         var shapes = [String: [Int]]()
         switch kind {
         case "RGB":
@@ -83,10 +96,20 @@ struct LearnedPolicy {
 
     func reset() {
         act?.reset()
+        visualACT?.reset()
     }
 
-    func action(_ q: [Float], goal: [Float], image: [Float] = [], scale: Float = 0.05) throws -> [Float] {
+    func action(
+        _ q: [Float],
+        goal: [Float],
+        image: [Float] = [],
+        frames: [String: [UInt8]] = [:],
+        scale: Float = 0.05
+    ) throws -> [Float] {
         guard q.count == width, goal.count == width else { throw RuntimeError.invalid("joint input") }
+        if let visualACT {
+            return try visualACT.action(q, frames: frames)
+        }
         if kind == "ACT", let act {
             return try act.action(q, image: image)
         }
