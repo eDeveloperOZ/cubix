@@ -1,9 +1,27 @@
-# Cubix Studio v0.2.0-preview.1 (build 3)
+# Cubix Studio v0.2.0-preview.1 (build 4)
 
 Local Developer Preview candidate for Apple silicon. The intended tag is
 `v0.2.0-preview.1`. The local disk image is
-`Cubix-Studio-v0.2.0-preview.1-build3-arm64.dmg`. No public artifact,
+`Cubix-Studio-v0.2.0-preview.1-build4-arm64.dmg`. No public artifact,
 Developer ID signature or notarization accompanies this candidate.
+
+## Start validation in build 4
+
+The template opens with no selection. Select the arm deliberately before
+moving it. An invalid edit leaves the previous pose in place. A saved
+intersection opens in Build with the bodies identified and Play disabled.
+Move one item clear, or choose **Open saved experiment → Repair a copy**
+to work separately. Saved weights retain the original scene identity.
+A blocked start cannot run, even when testing an edited layout.
+
+Start checks use individual collision shapes at the initial joint poses.
+For links without colliders, including the SO-101 base and shoulder, Studio
+checks the visual triangles against box props and vessel walls and bottoms.
+The hollow interior stays available. Simulation resets are checked in every
+world before the first observation. During Build playback a separate
+visual warning samples displayed poses four times per second. It cannot
+apply forces, detect every fast crossing or change physics in training.
+Results from older, intersecting starts should be treated as unreliable.
 
 ## Try it
 

@@ -315,7 +315,7 @@ using the [quick start](../README.md#quick-start), then quit. Run
 ./scripts/check-swift.sh
 export CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app"
 ./tests/workspace.sh
-./tests/authoring.sh geometry cameras training rgbPair
+./tests/authoring.sh starts templateClick emptyClick geometry cameras training rgbPair
 # Use the directory printed by authoring.sh as the argument to tests/review.sh
 CUBIX_TUTORIAL_CHECK=1 "./Cubix Pick and Place.command" --wrist
 ```

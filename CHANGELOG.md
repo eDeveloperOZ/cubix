@@ -1,7 +1,10 @@
 # Changelog
 
-## Cubix Studio v0.2.0-preview.1 (build 3)
+## Cubix Studio v0.2.0-preview.1 (build 4)
 
+- Removed automatic arm selection and checked start geometry during editing,
+  after reopening and across all reset worlds. Added repair copies and a
+  separate visual warning during Play for links missing collision shapes.
 - Added one native workspace for Build, Task, Demonstrate, Train and Evaluate.
 - Preserved scene versions, task identities, archived weights and recordings.
 - Added editable object poses, camera selection, wrist video playback and

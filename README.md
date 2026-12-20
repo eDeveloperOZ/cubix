@@ -2,7 +2,7 @@
   <img src="Apps/CubixStudio/Brand/cubix.svg" width="108" alt="Cubix C formed by five cubes">
 </p>
 
-<h1 align="center">Cubix Studio v0.2.0-preview.1 (build 3)</h1>
+<h1 align="center">Cubix Studio v0.2.0-preview.1 (build 4)</h1>
 
 <p align="center">
   <strong>Build. Demonstrate. Train. Evaluate.<br>All local. All on Apple silicon.</strong>
@@ -41,6 +41,12 @@ Use an absolute `CUBIX_CACHE` path to relocate the default
 between launches. The local build, environment and projects live in
 `.build`, `.venv` and `runs/studio` respectively. No external Steel
 checkout or pre-trained weights are required.
+
+The template starts with no selection. Select the robot before placing
+it on a surface. If a saved project shows **Start blocked**, move the
+named objects apart in Build. To preserve an old experiment, choose
+**Open saved experiment → Repair a copy**. The base and shoulder have
+visual overlap checks but lack dynamic collision shapes in this preview.
 
 ## Demo
 

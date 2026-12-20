@@ -6,6 +6,35 @@ observed results and any unverified boundary.
 
 ## Studio Developer Preview
 
+### Build 4 · Start geometry
+
+Build 3 opened the clean template at (0, 0, 300) mm with the arm selected.
+One table click at (160.239, 42.986, 300) moved the base into the bowl.
+The object checker excluded robots. The base and shoulder have no Steel
+colliders. Train opened at four worlds × 60 frames with that invalid start.
+The original mouse sequence is unknown.
+
+On Apple M1, run the [preview checks](DEVELOPMENT.md#preview-verification).
+Both template buttons delivered zero canvas clicks in isolated windows.
+The 13 neutral-pose cases passed, including the bowl at X 130 mm (blocked)
+and X 145 mm (clear), the cube at X 100 mm (blocked) and X 105 mm (clear)
+and the bowl at Y −120 mm (clear). Invalid clicks and numeric edits left the
+prior pose intact. An invalid fourth reset alone stopped the batch before
+sampling. Repaired Joint reach ran 4 × 60, producing 240 imitation samples.
+A disposable archive with an intersecting start opened with a warning.
+Original and current replay were blocked. A repaired copy reopened in Task
+with both scene versions and the old experiment, leaving source files intact.
+
+Checks cover inter-entity boxes, cylinders, spheres and capsules with a
+0.01 mm contact tolerance. Cylinders use a 64-sided approximation. Links
+without collision shapes use triangle clipping against individual box and
+cylinder props. Mounting surfaces are excluded from this visual fallback.
+Unsupported collision geometry blocks execution. No new robot self-contact
+or dynamic collision response is provided. Build playback samples the
+visual warning separately. Fast events can be missed.
+
+### Earlier baseline
+
 See [release notes](RELEASE.md), [the five-mode tutorial](../README.md#demo)
 and [local verification](DEVELOPMENT.md#preview-verification).
 On Apple M1 with Swift 6.4.2 and the developer tools’ Python 3.9.6,
