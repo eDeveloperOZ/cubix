@@ -351,6 +351,7 @@ extension Workspace {
             try autoreleasepool {
                 let point = [layout.cubeXMM, layout.cubeYMM, layout.binXMM, layout.binYMM]
 
+                @MainActor
                 func collectAttempt(bias: [Float], perturbScale: Float) throws -> RolloutResult {
                     let keyframes = try planner.chain.keyframes(point, bias: bias, release: planner.height)
                     let expert = Transfer.interpolate(keyframes, times: planner.times, fps: 30)
