@@ -30,10 +30,95 @@ single-demo covariate shift and limited spatial sensitivity:
   including golden parity, Spatial Softmax, `ACT-v2`, disjoint split and synthetic end-to-end
   benchmark report), `python3 -c "import cubix"`, `bash -n tests/visual-benchmark.sh`, and
   `python3 tests/public_tree.py`.
-- **Pending on Apple silicon M1:** `./scripts/check-swift.sh`, `./scripts/build-runtime.sh`,
-  `./scripts/build-app.sh`, and GPU-locked [Section 5e](APPLE_SILICON_CHECKLIST.md#5e-controlled-multi-camera-spatial-softmax-act-benchmark-act-v2)
-  runs (`./tests/visual-benchmark.sh --preset quick --container tray`, then `--preset full` on
-  `tray` and `bowl`).
+
+### 2026-12-21 · Apple M1 visual placement results
+
+**The two-camera model placed 5/25 on the tray and 0/25 in the bowl. ACT-v1 placed 3/25 and 7/25.**
+One training seed (42) per run. The controls and held-out evaluations used frozen weights.
+The runs used a 16 GB M1, macOS 27.3, Swift 6.4.4, MLX Swift 0.32.3, MLX 0.32.5,
+Steel `7b26b77` and Python 3.12.13. On top of `2579bf7`, `ea2ad8a` marks the local
+`collectAttempt` function `@MainActor` so it can call the isolated simulator synchronously.
+The model code, splits, thresholds, ACT-v1 and its grid are unchanged.
+
+- `python3 tests/public_tree.py` checked 232 paths and `.venv/bin/python -m pytest -q` passed 134 tests.
+  `swift run -c release RuntimeChecks` passed both normally and with
+  `--golden tests/golden/runtime_vectors.json`. The local SwiftPM wrapper used
+  `--disable-sandbox -debug-info-format none` and a writable module cache.
+- `./scripts/check-swift.sh`, `./scripts/build-runtime.sh`, `./scripts/build-app.sh` and
+  `bash tests/check_metal.sh "$CUBIX_APP_DIR"` passed. All seven ABI exports were present.
+  Studio reused a cached ICNS after a byte comparison of the entire iconset.
+  A locked Metal probe verified a 256-byte GPU write on Apple M1.
+- [Section 5e](APPLE_SILICON_CHECKLIST.md#5e-controlled-multi-camera-spatial-softmax-act-benchmark-act-v2)
+  ran in three fresh `runs/` directories under the shared Steel GPU lock. Wall times in order
+  were 1,031.53 s, 3,138.39 s and 6,094.71 s. No OOM or reduced presets.
+
+```bash
+export CUBIX_APP_DIR="$PWD/.build/Cubix Studio.app"
+./tests/visual-benchmark.sh --preset quick --container tray
+./tests/visual-benchmark.sh --preset full --container tray
+./tests/visual-benchmark.sh --preset full --container bowl
+```
+
+Quick used 300 baseline steps and 600 steps per ACT-v2 model. Full used 600 and 1,500
+with cube ±10 mm and receptacle ±6 mm. Both full plans had identical coordinates.
+Each run trained all four models on the same accepted episodes. All 48 accepted recovery
+episodes used the full perturbation. Nine accepted bowl demos used a release bias retry.
+
+Each training cell gives elapsed seconds / peak Studio physical footprint in MiB
+sampled at about 10 Hz. Memory includes the process and its caches. Counts refer to
+layouts, with recovery included in accepted demonstrations.
+
+| Run | Accepted | Recovery | ACT-v1 | Joints | Wrist | Both | Eval peak (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quick tray | 21/24 | 5/6 | 0.87 / 443 | 0.70 / 549 | 6.16 / 774 | 11.08 / 1076 | 1175 |
+| Full tray | 87/100 | 21/25 | 2.34 / 1353 | 1.56 / 1073 | 17.51 / 1695 | 33.56 / 2323 | 2510 |
+| Full bowl | 93/100 | 22/25 | 2.27 / 1434 | 1.70 / 1161 | 16.66 / 1808 | 30.59 / 2461 | 2639 |
+
+Scores use the same 15-frame placement test. Closure is the first jaw reading below
+0.4 rad after the maximum in the first 45 frames, averaged over trials with a crossing.
+
+| Run | Condition | Bilateral | Lifted | Placed | Rate | Mean reward | Median final XY (mm) | Pinch@75 slope (X, Y) | Pinch@75 R² (X, Y) | Mean closure frame |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| Quick tray | `baseline_act_v1` | 0/10 | 0/10 | 0/10 | 0.0% | -1.000 | 120.11 | (0.02, -0.04) | (0.01, 0.03) | 45.0 |
+| Quick tray | `joints_only` | 10/10 | 10/10 | 0/10 | 0.0% | 0.628 | 10.79 | (0.42, -0.01) | (0.96, 0.01) | 67.0 |
+| Quick tray | `wrist_cnn` | 0/10 | 0/10 | 0/10 | 0.0% | -1.000 | 144.06 | (0.35, 0.04) | (0.36, 0.01) | 53.9 |
+| Quick tray | `multicam_cnn` | 3/10 | 2/10 | 0/10 | 0.0% | -0.779 | 120.42 | (-0.34, 3.39) | (0.16, 0.39) | 54.3 |
+| Quick tray | `wrist_cnn_shuffled` | 0/10 | 0/10 | 0/10 | 0.0% | -1.000 | 140.76 | (0.00, 0.00) | (0.00, 0.00) | 50.0 |
+| Quick tray | `multicam_cnn_shuffled` | 0/10 | 0/10 | 0/10 | 0.0% | -1.000 | 156.20 | (1.94, 1.65) | (0.13, 0.82) | 32.0 |
+| Full tray | `baseline_act_v1` | 5/25 | 5/25 | 3/25 | 12.0% | -0.446 | 121.75 | (0.52, -0.07) | (0.47, 0.05) | 67.5 |
+| Full tray | `joints_only` | 21/25 | 20/25 | 0/25 | 0.0% | -0.023 | 34.88 | (0.30, -0.05) | (0.93, 0.11) | 63.0 |
+| Full tray | `wrist_cnn` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 122.28 | (0.02, 0.62) | (0.01, 0.21) | 50.9 |
+| Full tray | `multicam_cnn` | 16/25 | 16/25 | 5/25 | 20.0% | 0.499 | 17.32 | (0.47, 1.21) | (0.29, 0.45) | 78.8 |
+| Full tray | `wrist_cnn_shuffled` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 123.41 | (0.00, 0.00) | (0.00, 0.00) | 39.0 |
+| Full tray | `multicam_cnn_shuffled` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 186.19 | (0.00, 0.00) | (0.00, 0.00) | 13.0 |
+| Full bowl | `baseline_act_v1` | 18/25 | 18/25 | 7/25 | 28.0% | 0.768 | 11.89 | (0.16, -0.07) | (0.20, 0.52) | 80.4 |
+| Full bowl | `joints_only` | 21/25 | 21/25 | 0/25 | 0.0% | 0.230 | 21.50 | (0.14, -0.05) | (0.26, 0.13) | 65.0 |
+| Full bowl | `wrist_cnn` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 122.20 | (0.03, -0.21) | (0.01, 0.03) | 48.7 |
+| Full bowl | `multicam_cnn` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 125.01 | (0.99, 3.15) | (0.76, 0.16) | 44.2 |
+| Full bowl | `wrist_cnn_shuffled` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 126.72 | (0.00, 0.00) | (0.00, 0.00) | 22.0 |
+| Full bowl | `multicam_cnn_shuffled` | 0/25 | 0/25 | 0/25 | 0.0% | -1.000 | 142.37 | (0.00, 0.00) | (0.02, 0.04) | 22.0 |
+
+The bowl baseline crossed the threshold in 22/25 trials. All other rows had a crossing
+in every trial. All 201 accepted demos crossed at frame 93, with median pinch height
+16.5 mm above the table. The wrist CNN closed at median heights 51.4 mm (full tray)
+and 55.3 mm (bowl). With both cameras the corresponding heights were 22.2 and 64.4 mm.
+Ten of the eleven unsuccessful two-camera tray lifts failed to maintain exclusive tray
+contact for the last 15 frames. Joints-only still held the cube at the end of 19/25 bowl trials.
+
+**Independent checks.** All 12 model SHA-256 digests and 360 evaluation scores passed
+`VECLIB_MAXIMUM_THREADS=1 .venv/bin/python tests/visual_benchmark.py report "$run"`.
+A local NumPy recheck also verified every saved demonstration, actual recovery commands
+and the saved shuffled inputs. Replaying two saved trials per image condition and every
+joints-only trace (using `q` directly because there is no image file) covered 22,320 commands.
+Maximum errors before report rounding were approximately 1.1921e-7, 1.2666e-7 and
+1.1921e-7 rad in run order, below 2e-4 rad.
+
+**Split scope.** The 2 mm rule uses joint Euclidean distance in cube XY and receptacle XY.
+Minimum distances to accepted training layouts were 2.00, 2.06 and 2.06 mm. In the full
+runs, 25/25 tray and 24/25 bowl test cube positions were within 2 mm of an accepted
+training cube position. Bowl `heldout_011` shared cube XY with `train_033` at a different
+target. No condition placed there, leaving the baseline at 7/24 when excluded.
+The tray collector rejected `train_033`.
 
 ## 2026-12-20 · Full-stack maturity (`feat/full-stack-maturity`)
 
@@ -510,6 +595,7 @@ fixtures disposable. Before making a compatibility or distribution claim,
 repeat the isolated build on another Mac and run the installed suite on
 macOS 14. The M1 source rebuild did not test another OS installation.
 
-Test pose scoring against actual support and near misses, then collect a successful
-manipulation demonstration. Compare RGB plus joints to joints alone with a held-out
-layout and a shuffled-image control. Keep the scripted placement benchmark separate.
+For visual placement, test explicit close and release supervision against the same
+baseline. Collect corrections during descent and release, measure pinch height and XY
+at closure, and compare multiple training seeds on a fresh split with a separate cube-XY
+exclusion radius. Retain shuffled controls and the unchanged 15-frame success rule.
