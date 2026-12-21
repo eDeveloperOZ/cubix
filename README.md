@@ -16,7 +16,7 @@
 ## Quick start
 
 On an Apple silicon Mac, use a native arm64 Terminal, macOS 14 or newer,
-an SDK and Command Line Tools with Swift 6.4+ and Python 3.9+, Git and
+an SDK and Command Line Tools with Swift 6.3+ and Python 3.9+, Git and
 [uv](https://docs.astral.sh/uv/). Check `swift --version` and use a macOS
 version supported by your toolchain.
 

@@ -8,8 +8,8 @@ xcrun --find swift >/dev/null || { echo "Run xcode-select --install first." >&2;
 source scripts/paths.sh
 if [[ ${CUBIX_NATIVE_BUILD:-0} == 1 ]]; then
     toolchain=$(xcrun swiftc --version | head -1)
-    if ! echo "$toolchain" | awk '/Swift version/ { for(i=1; i<=NF; i++) if ($i=="version") { split($(i+1),v,"."); ok=(v[1]>6 || (v[1]==6 && v[2]>=4)) } } END { exit !ok }'; then
-        echo "Install Swift 6.4 or newer Command Line Tools. Found $toolchain." >&2
+    if ! echo "$toolchain" | awk '/Swift version/ { for(i=1; i<=NF; i++) if ($i=="version") { split($(i+1),v,"."); ok=(v[1]>6 || (v[1]==6 && v[2]>=3)) } } END { exit !ok }'; then
+        echo "Install Swift 6.3 or newer Command Line Tools. Found $toolchain." >&2
         exit 1
     fi
 fi
@@ -53,7 +53,7 @@ if [[ ! -f "$root/.build/release/libSteelC.dylib" ]]; then
 fi
 if [[ ! -e "$root/Viewer/.build/release/SteelViewer.o" ]]; then
     echo "Building the Swift viewer…"
-    swift build --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -c release -j 4 --package-path "$root/Viewer" --product steel-viewer
+    swift_build_release "$root/Viewer" --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -j 4 --product steel-viewer
 fi
 bridgeid="$( { printf '%s\n' "$signature"; cat viewer/*.swift Sources/CubixSteel/SteelInput.swift viewer/build.sh viewer/prepare_editor.py; stat -f '%m' "$root/Viewer/.build/release/SteelViewer.o"; } | shasum -a 256 )"
 if [[ ${CUBIX_NATIVE_BUILD:-0} != 1 && ( ! -f .build/libCubixViewer.dylib || ! -f .build/bridge || "$(cat .build/bridge)" != "$bridgeid" ) ]]; then

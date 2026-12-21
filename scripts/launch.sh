@@ -7,7 +7,7 @@ if [[ $(uname -sm) != "Darwin arm64" ]]; then
     exit 1
 fi
 if ! command -v xcrun >/dev/null || ! xcrun --find swiftc >/dev/null 2>&1 || ! command -v python3 >/dev/null; then
-    echo "Install Swift 6.4 Command Line Tools with xcode-select --install." >&2
+    echo "Install Swift 6.3 or newer Command Line Tools with xcode-select --install." >&2
     exit 1
 fi
 app="$PWD/.build/Cubix Studio.app"

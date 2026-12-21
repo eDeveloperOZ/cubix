@@ -6,6 +6,28 @@ observed results and any unverified boundary.
 
 ## Studio Developer Preview
 
+### 2026-12-21 · Swift 6.3 toolchain
+
+On Apple M5, macOS 26.5.1, Swift 6.3.3 Command Line Tools and uv 0.11.0,
+the native build stopped at the Swift 6.4 check and the legacy launcher
+stopped after the Viewer build at a missing `SteelViewer.o`. Swift 6.3's
+default native engine writes per-file objects. The Viewer and MLX bindings
+now build with `--build-system swiftbuild`, and `.build/release` links to
+SwiftPM's bin path when it is missing or a stale link.
+
+```bash
+./tests/clean-build.sh
+CUBIX_TUTORIAL_CHECK=1 "./Cubix Pick and Place.command" --wrist
+CUBIX_LEGACY=1 "./Cubix Pick and Place.command" --wrist --seconds 15
+```
+
+The clean build and installed Metal smoke passed: four native episodes
+matched reference scores and RGB Evaluate reached 0.9956308. The tutorial
+check completed a 248-frame transfer. The legacy run passed 4/4 expert and
+3/3 MLX placements. `python -m pytest -q` passed 100 tests. Swift 6.3
+builds arm64 and x86_64 slices for both packages, and the Viewer step took
+473 s. This change was not run on Swift 6.4 or macOS 14.
+
 ### Build 5 · Template placement
 
 On Apple M1, Build 4 blocked a base at the red cube (215, −46, 300) mm,

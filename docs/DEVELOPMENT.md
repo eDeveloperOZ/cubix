@@ -159,8 +159,12 @@ the standalone shader build restriction. scripts/mlx.sh checks out the pinned
 Swift API and mlx-c, uses the SwiftPM manifest in scripts/Bindings.swift,
 and links Apple's existing 0.32.5 C++ runtime and metallib. Two build-local
 C++ calls supply new optional global-scale and attention-window defaults.
-The default SwiftPM engine builds the bindings. The scripts expect Swift
-6.4's release objects and generated module map. Recheck the C signatures
+The Swift Build engine builds the bindings and the Steel Viewer. The scripts
+read its per-module release objects and generated module map. Swift 6.3
+selects it with `--build-system swiftbuild` and writes products to
+`.build/out/Products/Release`, so `swift_build_release` in
+[paths.sh](../scripts/paths.sh) links `.build/release` to that bin path.
+Swift 6.3 builds both arm64 and x86_64 slices there. Recheck the C signatures
 and policy vectors when changing MLX versions.
 
 The build host originally chose a macOS 27-only wheel. [metal.sh](../scripts/metal.sh)
