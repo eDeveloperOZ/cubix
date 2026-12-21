@@ -24,5 +24,5 @@ sed -i '' '1711s/sorted_indices,/std::nullopt, sorted_indices,/' .build/SwiftMLX
 sed -i '' '642s/std::string(mask_mode)/-1, std::string(mask_mode)/' .build/SwiftMLX/Source/Cmlx/mlx-c/mlx/c/fast.cpp
 cp scripts/Bindings.swift .build/SwiftMLX/Package.swift
 cp scripts/Bindings.resolved .build/SwiftMLX/Package.resolved
-swift build --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -c release --package-path .build/SwiftMLX -j 4 --target MLX
+swift_build_release .build/SwiftMLX --cache-path "$CUBIX_CACHE/swiftpm" --force-resolved-versions -j 4 --target MLX
 touch "$stamp"
